@@ -6,11 +6,11 @@
   "architecture": {
     "64bit": {
       "url": "https://github.com/Amirhosseing/preflight/releases/download/v0.3.3/preflight_0.3.3_windows_amd64.exe#/preflight.exe",
-      "hash": "7902931e5ade2b2693c2b955edf63f9459916f89e81baaec82448468716cb600"
+      "hash": "e01298d7680e79fc54766f064895a439345f8d064678fad1de2ffebf97b5f568"
     },
     "arm64": {
       "url": "https://github.com/Amirhosseing/preflight/releases/download/v0.3.3/preflight_0.3.3_windows_arm64.exe#/preflight.exe",
-      "hash": "3fe573484daff0235d034c0bc39da716e699941f7fb748117bb1e3e95b3b485a"
+      "hash": "fdca11f4ecd6b1d64d3a3e3304e4c83eee3c137ea0576ccb9c79907039fad6f3"
     }
   },
   "bin": "preflight.exe",

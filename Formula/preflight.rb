@@ -7,20 +7,20 @@ class Preflight < Formula
   on_macos do
     if Hardware::CPU.arm?
       url "https://github.com/Amirhosseing/preflight/releases/download/v0.3.3/preflight_0.3.3_darwin_arm64"
-      sha256 "01f3a3c46dc4602f39952db3251c6199a101d912877a093de9a05f05a0b117ed"
+      sha256 "c58021bf74f26b59f160bab94591d1fbc34c19d7bd6c765f8d0a657970895cc9"
     else
       url "https://github.com/Amirhosseing/preflight/releases/download/v0.3.3/preflight_0.3.3_darwin_amd64"
-      sha256 "9bf6e34b6fa846656313709b7dc3e2aed41218efaaa83b5f39c3d526f11046da"
+      sha256 "97cf7d347d0793b2b92741bc743dd1a635bf3358ef92ebfe5bfa3eb14a8fe4b5"
     end
   end
 
   on_linux do
     if Hardware::CPU.arm?
       url "https://github.com/Amirhosseing/preflight/releases/download/v0.3.3/preflight_0.3.3_linux_arm64"
-      sha256 "72789fd6a8b39bd1ef2329c0ed5f3b101d186f8b37dd760f6e4aa66b61c4a450"
+      sha256 "be56ef69876e3e9c306ee9ee806fb4ff4e914443c647151f1ef554e64e2ea207"
     else
       url "https://github.com/Amirhosseing/preflight/releases/download/v0.3.3/preflight_0.3.3_linux_amd64"
-      sha256 "e33b60ba29455349b784e9b22827c5e9ac2139f039dad7c2f615e3f684021436"
+      sha256 "f67141a80a980de5807ee75991888a67bd824576d450f6b65656aee0dc3ce090"
     end
   end
 
