@@ -1,0 +1,6 @@
+/preflight
+/preflight.exe
+*.sarif
+*.out
+.env
+.DS_Store

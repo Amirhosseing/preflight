@@ -1,0 +1,39 @@
+name: Preflight
+description: Validate self-hosted security stack configuration against the product's runtime rules
+author: Amir Ghasemi
+branding:
+  icon: shield
+  color: blue
+
+inputs:
+  path:
+    description: Directory containing the dotenv file, or a path to a dotenv file
+    required: false
+    default: "."
+  env-file:
+    description: Explicit dotenv file to read (overrides path)
+    required: false
+    default: ""
+  from-env:
+    description: Read the process environment instead of a file
+    required: false
+    default: "false"
+  fail-on:
+    description: Exit non-zero on findings at or above this severity (error, warning, note, none)
+    required: false
+    default: "error"
+  sarif-output:
+    description: Path for the SARIF 2.1.0 report; set to an empty string to skip it
+    required: false
+    default: "preflight.sarif"
+
+runs:
+  using: docker
+  image: Dockerfile
+  args:
+    - check
+    - -path=${{ inputs.path }}
+    - -env-file=${{ inputs.env-file }}
+    - -from-env=${{ inputs.from-env }}
+    - -fail-on=${{ inputs.fail-on }}
+    - -sarif-output=${{ inputs.sarif-output }}

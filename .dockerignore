@@ -1,0 +1,5 @@
+.git
+preflight
+preflight.exe
+*.sarif
+sample.env
