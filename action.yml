@@ -1,4 +1,4 @@
-name: Preflight
+name: Preflight Security Config
 description: Validate self-hosted security stack configuration against the product's runtime rules
 author: Amir Ghasemi
 branding:

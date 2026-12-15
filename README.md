@@ -1,4 +1,4 @@
-# preflight
+﻿# preflight
 
 Runtime-aware configuration preflight for self-hosted security stacks.
 
@@ -135,7 +135,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: Amirhosseing/preflight@v0.3.0
+      - uses: Amirhosseing/preflight@v0.3.1
         with:
           adapter: vaultwarden
           path: .
@@ -158,7 +158,7 @@ earlier step.
 ```yaml
 repos:
   - repo: https://github.com/Amirhosseing/preflight
-    rev: v0.3.0
+    rev: v0.3.1
     hooks:
       - id: preflight
         args: [check, -adapter, goiabada, -path, ., -fail-on, error]
@@ -169,29 +169,29 @@ repos:
 Every rule mirrors a check the product applies at startup or on write, with
 upstream file references in `docs/checks.md`. The rule catalog covers:
 
-- **goiabada** — client secret format/weakness, admin credentials, session and
+- **goiabada** â€” client secret format/weakness, admin credentials, session and
   AES keys, TLS pairs for both binaries, base URLs/issuer, database config/TLS,
   booleans, trusted proxies, and admin console internal CA.
-- **vaultwarden** — domain, admin token, database URL/pool, KDF iterations,
+- **vaultwarden** â€” domain, admin token, database URL/pool, KDF iterations,
   URLs/allowlists, push, SSO, MFA providers, SMTP/email 2FA, icon service, rate
   limits, trusted proxies, `*_FILE` secrets, sendmail, and feature flags.
-- **oauth2-proxy** — cookie secret/options, email validation, client
+- **oauth2-proxy** â€” cookie secret/options, email validation, client
   credentials, providers, redirect URL, upstreams, trusted IPs, routes, TLS,
   session cookies, booleans, TOML config, alpha YAML providers/upstreams/headers,
   and token-claim/minimal-session conflicts.
-- **keycloak** — database/JDBC URL, TLS, hostname v2, proxy, booleans, logging,
+- **keycloak** â€” database/JDBC URL, TLS, hostname v2, proxy, booleans, logging,
   bootstrap admin, DB TLS mode, and ports.
-- **authelia** — access control, authentication backend, session, storage, TLS,
+- **authelia** â€” access control, authentication backend, session, storage, TLS,
   notifier, and OIDC.
-- **vault / openbao** — listeners/TLS, storage, seals, URLs, lease TTLs, and
+- **vault / openbao** â€” listeners/TLS, storage, seals, URLs, lease TTLs, and
   UI/mlock.
-- **tetragon** — export log settings, process cache GC, gRPC TLS, and service
+- **tetragon** â€” export log settings, process cache GC, gRPC TLS, and service
   ports.
-- **falco** — engine/replay, rule sources, priority, webserver, reload control,
+- **falco** â€” engine/replay, rule sources, priority, webserver, reload control,
   and event drop actions/thresholds.
-- **trivy** — format/report, severity, scanners, DB flags, server settings, and
+- **trivy** â€” format/report, severity, scanners, DB flags, server settings, and
   detection priority.
-- **crowdsec** — unknown top-level fields, logging, database, local API server
+- **crowdsec** â€” unknown top-level fields, logging, database, local API server
   TLS, and metrics/pprof ports.
 
 See [docs/checks.md](docs/checks.md) for the full catalog and

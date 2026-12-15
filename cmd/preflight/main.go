@@ -12,7 +12,7 @@ import (
 	"github.com/Amirhosseing/preflight/internal/preflight"
 )
 
-var version = "0.3.0"
+var version = "0.3.1"
 
 const usage = `preflight - runtime-aware configuration preflight
 
