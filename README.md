@@ -23,7 +23,7 @@ binaries with checksums, SBOM, and build provenance.
 
 ## Quick start
 
-Requires Go 1.27+ to build from source, or Docker for the action.
+Requires Go 1.27.5+ to build from source, or Docker for the action.
 
 ```sh
 # Go install
