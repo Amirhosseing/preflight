@@ -1,0 +1,14 @@
+access_control:
+  default_policy: invalid
+authentication_backend: {}
+session:
+  storage: cache
+  cookies:
+    - domain: ""
+      authelia_url: http://auth.example.com
+storage:
+  encryption_key: short
+notifier: {}
+server:
+  tls:
+    certificate: missing.pem

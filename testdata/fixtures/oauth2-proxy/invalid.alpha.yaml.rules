@@ -1,0 +1,4 @@
+oauth2-proxy/provider
+oauth2-proxy/client-credentials
+oauth2-proxy/upstreams
+oauth2-proxy/tls

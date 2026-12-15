@@ -255,6 +255,7 @@ func TestOAuth2ProxyProvider(t *testing.T) {
 	t.Run("entra federated token file", func(t *testing.T) {
 		env := baseOAuth2ProxyEnv()
 		env.Values[opProvider] = "entra-id"
+		env.Values[opOIDCIssuerURL] = "https://login.microsoftonline.com/common/v2.0"
 		env.Values[opEntraFederatedTokenAuth] = "true"
 		if got := opFindings(t, env, "oauth2-proxy/provider"); len(got) != 1 {
 			t.Fatalf("missing path findings=%+v, want one", got)

@@ -1,0 +1,12 @@
+common:
+  log_media: kafka
+  log_level: verbose
+simulation: true
+prometheus:
+  level: verbose
+  listen_port: 70000
+db_config:
+  type: duckdb
+api:
+  server:
+    log_level: info

@@ -1,0 +1,15 @@
+format: xml
+report: detailed
+severity: HIGH,SEVERE
+scan:
+  scanners:
+    - malware
+  detection-priority: fastest
+db:
+  skip-update: true
+  download-only: true
+  repository:
+    - https://ghcr.io/aquasecurity/trivy-db
+server:
+  listen: not-an-address
+  addr: localhost:4954

@@ -2,6 +2,8 @@ package preflight
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -95,5 +97,70 @@ func TestSARIFEmptyResultsIsArray(t *testing.T) {
 	}
 	if !strings.Contains(string(raw), `"results":[]`) {
 		t.Fatalf("empty results not an array: %s", raw)
+	}
+}
+
+func TestSARIFHardeningMetadata(t *testing.T) {
+	t.Parallel()
+	env := baseGoiabadaEnv()
+	env.Values[envClientSecret] = "short"
+	report := Report{Adapter: "goiabada", Path: env.File, Findings: CheckGoiabada(env)}
+	raw, err := json.Marshal(SARIF(GoiabadaRules(), report))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Runs []struct {
+			Tool struct {
+				Driver struct {
+					InformationURI string `json:"informationUri"`
+					Rules          []struct {
+						ID      string `json:"id"`
+						HelpURI string `json:"helpUri"`
+					} `json:"rules"`
+				} `json:"driver"`
+			} `json:"tool"`
+			Results []struct {
+				RuleID              string            `json:"ruleId"`
+				PartialFingerprints map[string]string `json:"partialFingerprints"`
+				Locations           []struct {
+					PhysicalLocation struct {
+						ArtifactLocation struct {
+							URI string `json:"uri"`
+						} `json:"artifactLocation"`
+					} `json:"physicalLocation"`
+				} `json:"locations"`
+			} `json:"results"`
+		} `json:"runs"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	if doc.Runs[0].Tool.Driver.InformationURI == "" {
+		t.Fatal("missing driver informationUri")
+	}
+	for _, r := range doc.Runs[0].Tool.Driver.Rules {
+		if !strings.Contains(r.HelpURI, "docs/checks.md#") {
+			t.Fatalf("rule %s helpUri=%q", r.ID, r.HelpURI)
+		}
+	}
+	if len(doc.Runs[0].Results) == 0 || doc.Runs[0].Results[0].PartialFingerprints["preflight/v1"] == "" {
+		t.Fatal("missing partialFingerprints")
+	}
+}
+
+func TestSARIFRelativeURIs(t *testing.T) {
+	t.Parallel()
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	report := Report{Adapter: "goiabada", Findings: []Finding{
+		{RuleID: "goiabada/admin-email", Severity: SeverityError, Message: "bad", File: filepath.Join(wd, "config", ".env")},
+	}}
+	got := SARIF(GoiabadaRules(), report)
+	uri := got.Runs[0].Results[0].Locations[0].PhysicalLocation.ArtifactLocation.URI
+	if strings.HasPrefix(uri, "/") || strings.Contains(uri, ":") || strings.Contains(uri, "\\") {
+		t.Fatalf("URI %q is not relative POSIX", uri)
 	}
 }

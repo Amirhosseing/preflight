@@ -1,5 +1,6 @@
 /preflight
 /preflight.exe
+/dist/
 *.sarif
 *.out
 .env

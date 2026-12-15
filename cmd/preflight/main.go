@@ -6,24 +6,32 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
+	"time"
 
 	"github.com/Amirhosseing/preflight/internal/preflight"
 )
+
+var version = "0.3.0"
 
 const usage = `preflight - runtime-aware configuration preflight
 
 Usage:
   preflight check [flags]
+  preflight rules [-adapter NAME] [-format text|json]
+  preflight explain [-adapter NAME] RULE-ID
   preflight version
 
 Flags for check:
-  -adapter goiabada     configuration adapter: goiabada, oauth2-proxy or vaultwarden
-  -path .               directory holding .env, or a dotenv file
-  -env-file FILE        explicit dotenv file (overrides -path)
+  -adapter goiabada     configuration adapter (see "preflight rules")
+  -path .               directory holding config, or a config file
+  -env-file FILE        explicit dotenv/config file (overrides -path)
   -from-env             read the process environment instead of a file
-  -format text          output format: text, json or sarif
+  -format text          output format: text, json, sarif, junit or markdown
   -output FILE          write the report to FILE instead of stdout
   -sarif-output FILE    also write a SARIF report to FILE
+  -baseline FILE        suppress accepted findings from a JSON baseline
+  -github-summary       append a Markdown summary to GITHUB_STEP_SUMMARY
   -fail-on error        exit 1 on findings at or above: error, warning, note, none
 
 Exit codes:
@@ -31,8 +39,8 @@ Exit codes:
   1  findings at or above -fail-on
   2  usage or I/O error
 
-The adapters are goiabada, vaultwarden and oauth2-proxy. The checks mirror the
-rules each product applies at start and on write; see docs/checks.md.
+The checks mirror the rules each product applies at start and on write; see
+docs/checks.md and "preflight rules".
 `
 
 func main() {
@@ -46,11 +54,15 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	switch args[0] {
 	case "version":
-		fmt.Fprintln(stdout, "preflight 0.2.0")
+		fmt.Fprintf(stdout, "preflight %s\n", version)
 		return 0
 	case "help", "-h", "--help":
 		fmt.Fprint(stdout, usage)
 		return 0
+	case "rules":
+		return runRules(args[1:], stdout, stderr)
+	case "explain":
+		return runExplain(args[1:], stdout, stderr)
 	case "check":
 		return runCheck(args[1:], stdout, stderr)
 	default:
@@ -59,16 +71,143 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 }
 
+func runRules(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("rules", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	adapter := fs.String("adapter", "", "adapter name; omit to list adapters")
+	format := fs.String("format", "text", "text or json")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if fs.NArg() != 0 {
+		fmt.Fprintf(stderr, "unexpected argument %q\n", fs.Arg(0))
+		return 2
+	}
+	if *adapter == "" {
+		infos := preflight.AdapterInfos()
+		switch *format {
+		case "text":
+			for _, info := range infos {
+				rules, _ := preflight.Rules(info.Name)
+				fmt.Fprintf(stdout, "%-14s %2d rules  %s\n", info.Name, len(rules), info.Description)
+				if info.VerifiedVersion != "" {
+					fmt.Fprintf(stdout, "               verified: %s (%s)\n", info.VerifiedVersion, info.SourceURL)
+				}
+			}
+			return 0
+		case "json":
+			type row struct {
+				preflight.AdapterInfo
+				Rules int `json:"rules"`
+			}
+			rows := make([]row, 0, len(infos))
+			for _, info := range infos {
+				rules, _ := preflight.Rules(info.Name)
+				rows = append(rows, row{AdapterInfo: info, Rules: len(rules)})
+			}
+			return writeJSON(stdout, stderr, rows)
+		default:
+			fmt.Fprintf(stderr, "invalid -format %q: use text or json\n", *format)
+			return 2
+		}
+	}
+	rules, err := preflight.Rules(*adapter)
+	if err != nil {
+		fmt.Fprintln(stderr, "preflight:", err)
+		return 2
+	}
+	info, _ := preflight.AdapterInfoFor(*adapter)
+	switch *format {
+	case "text":
+		fmt.Fprintf(stdout, "Adapter: %s\n", info.Name)
+		if info.Description != "" {
+			fmt.Fprintf(stdout, "Description: %s\n", info.Description)
+		}
+		if info.VerifiedVersion != "" {
+			fmt.Fprintf(stdout, "Verified: %s (%s)\n", info.VerifiedVersion, info.SourceURL)
+		}
+		for _, r := range rules {
+			fmt.Fprintf(stdout, "\n%s  [%s]\n  %s\n", r.ID, r.DefaultSeverity, r.Title)
+			if r.Description != "" {
+				fmt.Fprintf(stdout, "  %s\n", r.Description)
+			}
+			if r.Reference != "" {
+				fmt.Fprintf(stdout, "  reference: %s\n", r.Reference)
+			}
+			fmt.Fprintf(stdout, "  docs: %s\n", preflight.RuleHelpURI(r.ID))
+		}
+		return 0
+	case "json":
+		type ruleJSON struct {
+			preflight.Rule
+			HelpURI string `json:"help_uri"`
+		}
+		rows := make([]ruleJSON, 0, len(rules))
+		for _, r := range rules {
+			rows = append(rows, ruleJSON{Rule: r, HelpURI: preflight.RuleHelpURI(r.ID)})
+		}
+		payload := struct {
+			Adapter preflight.AdapterInfo `json:"adapter"`
+			Rules   []ruleJSON            `json:"rules"`
+		}{info, rows}
+		return writeJSON(stdout, stderr, payload)
+	default:
+		fmt.Fprintf(stderr, "invalid -format %q: use text or json\n", *format)
+		return 2
+	}
+}
+
+func writeJSON(stdout, stderr io.Writer, v any) int {
+	raw, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
+		fmt.Fprintln(stderr, "preflight:", err)
+		return 2
+	}
+	_, _ = stdout.Write(append(raw, '\n'))
+	return 0
+}
+
+func runExplain(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("explain", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	adapter := fs.String("adapter", "", "only look in this adapter")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if fs.NArg() != 1 {
+		fmt.Fprintln(stderr, "usage: preflight explain [-adapter NAME] RULE-ID")
+		return 2
+	}
+	ruleID := fs.Arg(0)
+	name, rule, info, ok := preflight.LookupRule(ruleID)
+	if !ok || (*adapter != "" && *adapter != name) {
+		fmt.Fprintf(stderr, "unknown rule %q\n", ruleID)
+		return 2
+	}
+	fmt.Fprintf(stdout, "Rule: %s\nAdapter: %s\nSeverity: %s\nTitle: %s\nDescription: %s\n",
+		rule.ID, name, rule.DefaultSeverity, rule.Title, rule.Description)
+	if rule.Reference != "" {
+		fmt.Fprintf(stdout, "Reference: %s\n", rule.Reference)
+	}
+	if info.VerifiedVersion != "" {
+		fmt.Fprintf(stdout, "Verified: %s (%s)\n", info.VerifiedVersion, info.SourceURL)
+	}
+	fmt.Fprintf(stdout, "Docs: %s\n", preflight.RuleHelpURI(rule.ID))
+	return 0
+}
+
 func runCheck(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("check", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	adapter := fs.String("adapter", "goiabada", "configuration adapter")
-	path := fs.String("path", ".", "directory holding .env, or a dotenv file")
-	envFile := fs.String("env-file", "", "explicit dotenv file")
+	path := fs.String("path", ".", "directory holding config, or a config file")
+	envFile := fs.String("env-file", "", "explicit dotenv/config file")
 	fromEnv := fs.Bool("from-env", false, "read the process environment")
-	format := fs.String("format", "text", "text, json or sarif")
+	format := fs.String("format", "text", "text, json, sarif, junit or markdown")
 	output := fs.String("output", "", "write the report to this file")
 	sarifOutput := fs.String("sarif-output", "", "also write SARIF to this file")
+	baselineFile := fs.String("baseline", "", "JSON baseline of accepted findings with expiry")
+	githubSummary := fs.Bool("github-summary", false, "append a Markdown summary to GITHUB_STEP_SUMMARY")
 	failOn := fs.String("fail-on", "error", "error, warning, note or none")
 	if err := fs.Parse(args); err != nil {
 		return 2
@@ -82,6 +221,14 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, err)
 		return 2
 	}
+	var baseline *preflight.Baseline
+	if *baselineFile != "" {
+		baseline, err = preflight.LoadBaseline(*baselineFile)
+		if err != nil {
+			fmt.Fprintln(stderr, "preflight:", err)
+			return 2
+		}
+	}
 	target := *path
 	if *envFile != "" {
 		target = *envFile
@@ -91,41 +238,43 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "preflight:", err)
 		return 2
 	}
+	if baseline != nil {
+		remaining, suppressed, expired := baseline.Apply(report.Findings, time.Now())
+		report.Findings = remaining
+		for _, e := range expired {
+			fmt.Fprintf(stderr, "baseline entry expired: %s (expired %s)\n", e.RuleID, e.Expires)
+		}
+		if suppressed > 0 {
+			fmt.Fprintf(stderr, "baseline suppressed %d finding(s)\n", suppressed)
+		}
+	}
 
+	rules, rulesErr := preflight.Rules(*adapter)
 	var rendered []byte
 	switch *format {
 	case "text":
-		rendered = renderText(report)
+		rendered = renderWith(func(w io.Writer) error { return preflight.WriteText(w, report) })
 	case "json":
-		payload := struct {
-			Adapter  string              `json:"adapter"`
-			Path     string              `json:"path"`
-			Summary  preflight.Summary   `json:"summary"`
-			Findings []preflight.Finding `json:"findings"`
-		}{report.Adapter, report.Path, report.Summarize(), report.Findings}
-		if payload.Findings == nil {
-			payload.Findings = []preflight.Finding{}
-		}
-		rendered, err = json.MarshalIndent(payload, "", "  ")
-		if err == nil {
-			rendered = append(rendered, '\n')
-		}
+		rendered = renderWith(func(w io.Writer) error { return preflight.WriteJSON(w, report) })
 	case "sarif":
-		rules, rerr := preflight.Rules(*adapter)
-		if rerr != nil {
-			fmt.Fprintln(stderr, "preflight:", rerr)
+		if rulesErr != nil {
+			fmt.Fprintln(stderr, "preflight:", rulesErr)
 			return 2
 		}
-		rendered, err = json.MarshalIndent(preflight.SARIF(rules, report), "", "  ")
-		if err == nil {
-			rendered = append(rendered, '\n')
+		rendered = renderJSON(preflight.SARIF(rules, report))
+	case "junit":
+		if rulesErr != nil {
+			fmt.Fprintln(stderr, "preflight:", rulesErr)
+			return 2
 		}
+		rendered = renderWith(func(w io.Writer) error { return preflight.WriteJUnit(w, report, rules) })
+	case "markdown":
+		rendered = renderWith(func(w io.Writer) error { return preflight.WriteMarkdown(w, report) })
 	default:
-		fmt.Fprintf(stderr, "invalid -format %q: use text, json or sarif\n", *format)
+		fmt.Fprintf(stderr, "invalid -format %q: use text, json, sarif, junit or markdown\n", *format)
 		return 2
 	}
-	if err != nil {
-		fmt.Fprintln(stderr, "preflight:", err)
+	if rendered == nil {
 		return 2
 	}
 	if *output == "" {
@@ -139,9 +288,8 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 	}
 
 	if *sarifOutput != "" {
-		rules, rerr := preflight.Rules(*adapter)
-		if rerr != nil {
-			fmt.Fprintln(stderr, "preflight:", rerr)
+		if rulesErr != nil {
+			fmt.Fprintln(stderr, "preflight:", rulesErr)
 			return 2
 		}
 		doc, jerr := json.MarshalIndent(preflight.SARIF(rules, report), "", "  ")
@@ -155,22 +303,48 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 
+	if *githubSummary {
+		if summaryPath := os.Getenv("GITHUB_STEP_SUMMARY"); summaryPath != "" {
+			md := renderWith(func(w io.Writer) error { return preflight.WriteMarkdown(w, report) })
+			if md == nil {
+				return 2
+			}
+			f, err := os.OpenFile(summaryPath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+			if err != nil {
+				fmt.Fprintln(stderr, "preflight:", err)
+				return 2
+			}
+			_, werr := f.Write(append(md, '\n'))
+			cerr := f.Close()
+			if werr != nil {
+				fmt.Fprintln(stderr, "preflight:", werr)
+				return 2
+			}
+			if cerr != nil {
+				fmt.Fprintln(stderr, "preflight:", cerr)
+				return 2
+			}
+		}
+	}
+
 	if report.AtLeast(threshold) {
 		return 1
 	}
 	return 0
 }
 
-func renderText(report preflight.Report) []byte {
-	var b []byte
-	buf := &sliceWriter{&b}
-	_ = preflight.WriteText(buf, report)
-	return b
+func renderWith(fn func(io.Writer) error) []byte {
+	var b strings.Builder
+	if err := fn(&b); err != nil {
+		return nil
+	}
+	return []byte(b.String())
 }
 
-type sliceWriter struct{ b *[]byte }
-
-func (w *sliceWriter) Write(p []byte) (int, error) {
-	*w.b = append(*w.b, p...)
-	return len(p), nil
+func renderJSON(v any) []byte {
+	raw, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
+		return nil
+	}
+	return append(raw, '\n')
 }

@@ -5,6 +5,10 @@ import (
 	"net"
 	"net/mail"
 	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 )
@@ -81,23 +85,26 @@ const (
 )
 
 var vaultwardenRules = []Rule{
-	{ID: "vaultwarden/domain", Title: "DOMAIN is an http(s) URL", Description: "Vaultwarden rejects a DOMAIN that does not start with http:// or https://; it trims trailing slashes automatically. An unset DOMAIN falls back to http://localhost, which is rarely intended for a deployment.", DefaultSeverity: SeverityError},
-	{ID: "vaultwarden/admin-token", Title: "ADMIN_TOKEN has a valid shape", Description: "An ADMIN_TOKEN starting with $argon2 must parse as an Argon2 PHC password hash. Plaintext tokens are accepted but the product warns they are insecure, and an empty token disables the admin page.", DefaultSeverity: SeverityError},
-	{ID: "vaultwarden/database-url", Title: "DATABASE_URL uses a recognized scheme", Description: "The product accepts mysql:, mariadb:, postgresql:, postgres: and sqlite: URLs, or a legacy bare path to an existing SQLite file. An unknown URL scheme makes startup fail.", DefaultSeverity: SeverityError},
-	{ID: "vaultwarden/database-pool", Title: "Database pool settings are in range", Description: "DATABASE_MIN_CONNS and DATABASE_MAX_CONNS must be between 1 and 256 with min <= max; DATABASE_TIMEOUT and DATABASE_IDLE_TIMEOUT must be at least 1 second.", DefaultSeverity: SeverityError},
-	{ID: "vaultwarden/password-iterations", Title: "PASSWORD_ITERATIONS is at least 100000", Description: "Vaultwarden refuses to start when PASSWORD_ITERATIONS is below 100000.", DefaultSeverity: SeverityError},
-	{ID: "vaultwarden/fill-assist-rules-url", Title: "FILL_ASSIST_RULES_URL is a clean HTTPS URL", Description: "The product requires an HTTPS URL with a host, no credentials, query, fragment or surrounding whitespace.", DefaultSeverity: SeverityError},
-	{ID: "vaultwarden/allowed-connect-src", Title: "ALLOWED_CONNECT_SRC entries are HTTPS URLs", Description: "Every whitespace-separated entry must start with https:// and parse as a URL.", DefaultSeverity: SeverityError},
-	{ID: "vaultwarden/signups-domains-whitelist", Title: "SIGNUPS_DOMAINS_WHITELIST has no empty tokens", Description: "A non-empty comma-separated domain whitelist cannot contain empty entries such as a trailing comma.", DefaultSeverity: SeverityError},
-	{ID: "vaultwarden/passkey-login-extra-origins", Title: "PASSKEY_LOGIN_EXTRA_ORIGINS entries are origins", Description: "Each comma-separated extra origin must parse as a URL with no query or fragment and no path beyond '/'.", DefaultSeverity: SeverityError},
-	{ID: "vaultwarden/org-creation-users", Title: "ORG_CREATION_USERS contains e-mail addresses", Description: "The value must be empty, all, none, or a comma-separated list where every entry contains '@'.", DefaultSeverity: SeverityError},
-	{ID: "vaultwarden/push-notifications", Title: "Push notifications are completely configured", Description: "When PUSH_ENABLED is true, installation id and key must be set, and both PUSH_RELAY_URI and PUSH_IDENTITY_URI must be valid https:// URLs.", DefaultSeverity: SeverityError},
-	{ID: "vaultwarden/sso", Title: "SSO has credentials and a usable authority", Description: "When SSO_ENABLED is true, SSO_CLIENT_ID, SSO_CLIENT_SECRET and SSO_AUTHORITY must be set, and the authority must be an absolute http(s) URL with a host and no query or fragment.", DefaultSeverity: SeverityError},
-	{ID: "vaultwarden/mfa-providers", Title: "Duo and Yubico settings are complete", Description: "All three Duo values are needed when any is set; Yubico needs both client id and secret key, and YUBICO_SERVER must start with https://.", DefaultSeverity: SeverityError},
-	{ID: "vaultwarden/smtp", Title: "SMTP and email 2FA settings are consistent", Description: "SMTP_SECURITY must be off, starttls or force_tls. Without USE_SENDMAIL, SMTP_HOST and SMTP_FROM are set together and SMTP_USERNAME/SMTP_PASSWORD as a pair. SMTP_FROM must be a valid address when mail is configured, EMAIL_TOKEN_SIZE must be at least 6, and email 2FA flags need a mail transport.", DefaultSeverity: SeverityError},
-	{ID: "vaultwarden/icon-service", Title: "Icon service and redirect code are supported", Description: "ICON_SERVICE must be internal, bitwarden, duckduckgo, google, or a custom http URL containing exactly one {}; ICON_REDIRECT_CODE must be 301, 302, 307 or 308.", DefaultSeverity: SeverityError},
-	{ID: "vaultwarden/rate-limits", Title: "Rate limits and timeouts are in range", Description: "Rate-limit seconds/bursts and INVITATION_EXPIRATION_HOURS must be at least 1; TWO_FACTOR_REMEMBER_DAYS must be between 1 and 90.", DefaultSeverity: SeverityError},
-	{ID: "vaultwarden/trusted-proxies", Title: "Trusted proxy entries are IPs or CIDRs", Description: "Unless IP_HEADER_TRUSTED_PROXIES is all or local, each entry must be an IP address or CIDR range. 'all' is accepted by the product but lets any client set the trusted IP header.", DefaultSeverity: SeverityError},
+	{ID: "vaultwarden/domain", Title: "DOMAIN is an http(s) URL", Description: "Vaultwarden rejects a DOMAIN that does not start with http:// or https://; it trims trailing slashes automatically. An unset DOMAIN falls back to http://localhost, which is rarely intended for a deployment.", DefaultSeverity: SeverityError, Reference: "src/config.rs validate_config DOMAIN"},
+	{ID: "vaultwarden/admin-token", Title: "ADMIN_TOKEN has a valid shape", Description: "An ADMIN_TOKEN starting with $argon2 must parse as an Argon2 PHC password hash. Plaintext tokens are accepted but the product warns they are insecure, and an empty token disables the admin page.", DefaultSeverity: SeverityError, Reference: "src/config.rs validate_config ADMIN_TOKEN"},
+	{ID: "vaultwarden/database-url", Title: "DATABASE_URL uses a recognized scheme", Description: "The product accepts mysql:, mariadb:, postgresql:, postgres: and sqlite: URLs, or a legacy bare path to an existing SQLite file. An unknown URL scheme makes startup fail.", DefaultSeverity: SeverityError, Reference: "src/config.rs validate_config; src/db/mod.rs DbConnType::from_url"},
+	{ID: "vaultwarden/database-pool", Title: "Database pool settings are in range", Description: "DATABASE_MIN_CONNS and DATABASE_MAX_CONNS must be between 1 and 256 with min <= max; DATABASE_TIMEOUT and DATABASE_IDLE_TIMEOUT must be at least 1 second.", DefaultSeverity: SeverityError, Reference: "src/config.rs validate_config pool and timeout bounds"},
+	{ID: "vaultwarden/password-iterations", Title: "PASSWORD_ITERATIONS is at least 100000", Description: "Vaultwarden refuses to start when PASSWORD_ITERATIONS is below 100000.", DefaultSeverity: SeverityError, Reference: "src/config.rs check_iterations"},
+	{ID: "vaultwarden/fill-assist-rules-url", Title: "FILL_ASSIST_RULES_URL is a clean HTTPS URL", Description: "The product requires an HTTPS URL with a host, no credentials, query, fragment or surrounding whitespace.", DefaultSeverity: SeverityError, Reference: "src/config.rs validate_config FILL_ASSIST_RULES_URL"},
+	{ID: "vaultwarden/allowed-connect-src", Title: "ALLOWED_CONNECT_SRC entries are HTTPS URLs", Description: "Every whitespace-separated entry must start with https:// and parse as a URL.", DefaultSeverity: SeverityError, Reference: "src/config.rs validate_config ALLOWED_CONNECT_SRC"},
+	{ID: "vaultwarden/signups-domains-whitelist", Title: "SIGNUPS_DOMAINS_WHITELIST has no empty tokens", Description: "A non-empty comma-separated domain whitelist cannot contain empty entries such as a trailing comma.", DefaultSeverity: SeverityError, Reference: "src/config.rs validate_config SIGNUPS_DOMAINS_WHITELIST"},
+	{ID: "vaultwarden/passkey-login-extra-origins", Title: "PASSKEY_LOGIN_EXTRA_ORIGINS entries are origins", Description: "Each comma-separated extra origin must parse as a URL with no query or fragment and no path beyond '/'.", DefaultSeverity: SeverityError, Reference: "src/config.rs validate_config PASSKEY_LOGIN_EXTRA_ORIGINS"},
+	{ID: "vaultwarden/org-creation-users", Title: "ORG_CREATION_USERS contains e-mail addresses", Description: "The value must be empty, all, none, or a comma-separated list where every entry contains '@'.", DefaultSeverity: SeverityError, Reference: "src/config.rs validate_config ORG_CREATION_USERS"},
+	{ID: "vaultwarden/push-notifications", Title: "Push notifications are completely configured", Description: "When PUSH_ENABLED is true, installation id and key must be set, and both PUSH_RELAY_URI and PUSH_IDENTITY_URI must be valid https:// URLs.", DefaultSeverity: SeverityError, Reference: "src/config.rs validate_config push notification checks"},
+	{ID: "vaultwarden/sso", Title: "SSO has credentials and a usable authority", Description: "When SSO_ENABLED is true, SSO_CLIENT_ID, SSO_CLIENT_SECRET and SSO_AUTHORITY must be set, and the authority must be an absolute http(s) URL with a host and no query or fragment.", DefaultSeverity: SeverityError, Reference: "src/config.rs validate_config SSO checks"},
+	{ID: "vaultwarden/mfa-providers", Title: "Duo and Yubico settings are complete", Description: "All three Duo values are needed when any is set; Yubico needs both client id and secret key, and YUBICO_SERVER must start with https://.", DefaultSeverity: SeverityError, Reference: "src/config.rs validate_config Duo and Yubico checks"},
+	{ID: "vaultwarden/smtp", Title: "SMTP and email 2FA settings are consistent", Description: "SMTP_SECURITY must be off, starttls or force_tls. Without USE_SENDMAIL, SMTP_HOST and SMTP_FROM are set together and SMTP_USERNAME/SMTP_PASSWORD as a pair. SMTP_FROM must be a valid address when mail is configured, EMAIL_TOKEN_SIZE must be at least 6, and email 2FA flags need a mail transport.", DefaultSeverity: SeverityError, Reference: "src/config.rs validate_config SMTP and email 2FA checks"},
+	{ID: "vaultwarden/icon-service", Title: "Icon service and redirect code are supported", Description: "ICON_SERVICE must be internal, bitwarden, duckduckgo, google, or a custom http URL containing exactly one {}; ICON_REDIRECT_CODE must be 301, 302, 307 or 308.", DefaultSeverity: SeverityError, Reference: "src/config.rs validate_config icon service and redirect code"},
+	{ID: "vaultwarden/rate-limits", Title: "Rate limits and timeouts are in range", Description: "Rate-limit seconds/bursts and INVITATION_EXPIRATION_HOURS must be at least 1; TWO_FACTOR_REMEMBER_DAYS must be between 1 and 90.", DefaultSeverity: SeverityError, Reference: "src/config.rs validate_config rate limits and timeouts"},
+	{ID: "vaultwarden/trusted-proxies", Title: "Trusted proxy entries are IPs or CIDRs", Description: "Unless IP_HEADER_TRUSTED_PROXIES is all or local, each entry must be an IP address or CIDR range. 'all' is accepted by the product but lets any client set the trusted IP header.", DefaultSeverity: SeverityError, Reference: "src/config.rs validate_config"},
+	{ID: "vaultwarden/env-file", Title: "Secret file variables are usable and unambiguous", Description: "Vaultwarden reads KEY_FILE when KEY is unset and trims the file content; setting both KEY and KEY_FILE panics, and an unreadable KEY_FILE panics at startup.", DefaultSeverity: SeverityError, Reference: "src/util.rs get_env_str_value"},
+	{ID: "vaultwarden/sendmail", Title: "Sendmail command is executable", Description: "When USE_SENDMAIL is true, SENDMAIL_COMMAND (or sendmail in PATH) must be found, be a file rather than a directory, and be executable on Unix.", DefaultSeverity: SeverityError, Reference: "src/config.rs validate_config sendmail check"},
+	{ID: "vaultwarden/feature-flags", Title: "Experimental client feature flags are known", Description: "EXPERIMENTAL_CLIENT_FEATURE_FLAGS entries must be in the product's SUPPORTED_FEATURE_FLAGS list; unknown flags are reported as a warning at startup.", DefaultSeverity: SeverityWarning, Reference: "src/config.rs SUPPORTED_FEATURE_FLAGS"},
 }
 
 // VaultwardenRules returns the adapter's rule catalog.
@@ -109,7 +116,9 @@ func newVaultwardenFinding(env Env, id, key string, severity Severity, message, 
 
 // CheckVaultwarden runs every vaultwarden rule over env.
 func CheckVaultwarden(env Env) []Finding {
-	var findings []Finding
+	prepared, prepFindings := prepareVaultwardenEnv(env)
+	env = prepared
+	findings := append([]Finding(nil), prepFindings...)
 	findings = append(findings, checkVWDomain(env)...)
 	findings = append(findings, checkVWAdminToken(env)...)
 	findings = append(findings, checkVWDatabaseURL(env)...)
@@ -127,7 +136,58 @@ func CheckVaultwarden(env Env) []Finding {
 	findings = append(findings, checkVWIconService(env)...)
 	findings = append(findings, checkVWRateLimits(env)...)
 	findings = append(findings, checkVWTrustedProxies(env)...)
+	findings = append(findings, checkVWSendmail(env)...)
+	findings = append(findings, checkVWFeatureFlags(env)...)
 	return findings
+}
+
+// prepareVaultwardenEnv expands Vaultwarden's KEY_FILE mechanism and reports
+// conflicts or unreadable files.
+func prepareVaultwardenEnv(env Env) (Env, []Finding) {
+	values := make(map[string]string, len(env.Values))
+	for k, v := range env.Values {
+		values[k] = v
+	}
+	lines := make(map[string]int, len(env.Lines))
+	for k, v := range env.Lines {
+		lines[k] = v
+	}
+	out := env
+	out.Values = values
+	out.Lines = lines
+	var findings []Finding
+	for _, key := range vaultwardenEnvKeys {
+		fileKey := key + "_FILE"
+		_, hasValue := env.Values[key]
+		filePath, hasFile := env.Values[fileKey]
+		if !hasFile {
+			continue
+		}
+		if hasValue {
+			findings = append(findings, newVaultwardenFinding(out, "vaultwarden/env-file", fileKey, SeverityError,
+				"both "+key+" and "+fileKey+" are set; Vaultwarden panics when both are defined",
+				"set only one of "+key+" or "+fileKey))
+			continue
+		}
+		if strings.TrimSpace(filePath) == "" {
+			findings = append(findings, newVaultwardenFinding(out, "vaultwarden/env-file", fileKey, SeverityError,
+				fileKey+" is empty; Vaultwarden fails to load the file",
+				"set "+fileKey+" to a readable file path"))
+			continue
+		}
+		raw, err := os.ReadFile(resolvePath(out, strings.TrimSpace(filePath)))
+		if err != nil {
+			findings = append(findings, newVaultwardenFinding(out, "vaultwarden/env-file", fileKey, SeverityError,
+				"failed to load "+key+" from "+fileKey+": "+filePath,
+				"make "+fileKey+" point at a readable file"))
+			continue
+		}
+		out.Values[key] = strings.TrimSpace(string(raw))
+		if line, ok := env.Lines[fileKey]; ok {
+			out.Lines[key] = line
+		}
+	}
+	return out, findings
 }
 
 func parseVWBool(raw string) (bool, bool) {
@@ -312,6 +372,25 @@ func checkVWDatabaseURL(env Env) []Finding {
 	}
 	for _, prefix := range []string{"mysql:", "mariadb:", "postgresql:", "postgres:", "sqlite:"} {
 		if strings.HasPrefix(raw, prefix) {
+			if prefix == "sqlite:" {
+				filePath := raw
+				if strings.HasPrefix(raw, "sqlite://") {
+					filePath = raw[len("sqlite://"):]
+				}
+				if strings.Contains(filePath, "/") {
+					idx := strings.LastIndex(filePath, "/")
+					parent := filePath[:idx]
+					if parent == "" {
+						parent = "/"
+					}
+					path := resolvePath(env, parent)
+					if st, err := os.Stat(path); err != nil || !st.IsDir() {
+						return []Finding{newVaultwardenFinding(env, "vaultwarden/database-url", vwDatabaseURL, SeverityError,
+							fmt.Sprintf("SQLite database directory %q does not exist or is not a directory", parent),
+							"create the directory or point DATABASE_URL at an existing location")}
+					}
+				}
+			}
 			return nil
 		}
 	}
@@ -320,8 +399,12 @@ func checkVWDatabaseURL(env Env) []Finding {
 			"DATABASE_URL uses an unknown URL scheme; the product only accepts mysql:, mariadb:, postgresql:, postgres: and sqlite:",
 			"correct the DATABASE_URL scheme")}
 	}
-	// A bare path is accepted only when the SQLite file already exists at
-	// runtime; that path may belong to a container, so it is not checked here.
+	// A legacy bare path is accepted only when the SQLite file already exists.
+	if _, err := os.Stat(resolvePath(env, raw)); err != nil {
+		return []Finding{newVaultwardenFinding(env, "vaultwarden/database-url", vwDatabaseURL, SeverityError,
+			"DATABASE_URL does not match a known database scheme and no existing SQLite database was found at "+raw,
+			"use a sqlite:// path, a supported database URL, or create the database file first")}
+	}
 	return nil
 }
 
@@ -805,6 +888,97 @@ func checkVWRateLimits(env Env) []Finding {
 			findings = append(findings, newVaultwardenFinding(env, "vaultwarden/rate-limits", vwTwoFactorRemember, SeverityError,
 				fmt.Sprintf("TWO_FACTOR_REMEMBER_DAYS is %d; it must be between 1 and 90", days),
 				"set TWO_FACTOR_REMEMBER_DAYS to a value between 1 and 90"))
+		}
+	}
+	return findings
+}
+
+func checkVWSendmail(env Env) []Finding {
+	use, _, valid := vwBool(env, vwUseSendmail, false)
+	if !valid || !use {
+		return nil
+	}
+	command := env.Value("SENDMAIL_COMMAND")
+	lineKey := "SENDMAIL_COMMAND"
+	if command == "" {
+		command = "sendmail"
+		lineKey = vwUseSendmail
+	}
+	path := command
+	if !filepath.IsAbs(path) {
+		found, err := exec.LookPath(path)
+		if err != nil {
+			return []Finding{newVaultwardenFinding(env, "vaultwarden/sendmail", lineKey, SeverityError,
+				fmt.Sprintf("sendmail command %q not found in PATH", command),
+				"set SENDMAIL_COMMAND to an existing executable path or install sendmail")}
+		}
+		path = found
+	}
+	st, err := os.Stat(path)
+	if err != nil {
+		return []Finding{newVaultwardenFinding(env, "vaultwarden/sendmail", lineKey, SeverityError,
+			fmt.Sprintf("sendmail command not found at %q", path),
+			"set SENDMAIL_COMMAND to an existing executable path")}
+	}
+	if st.IsDir() {
+		return []Finding{newVaultwardenFinding(env, "vaultwarden/sendmail", lineKey, SeverityError,
+			fmt.Sprintf("sendmail command at %q is a directory", path),
+			"set SENDMAIL_COMMAND to the sendmail executable")}
+	}
+	if runtime.GOOS != "windows" && st.Mode()&0o111 == 0 {
+		return []Finding{newVaultwardenFinding(env, "vaultwarden/sendmail", lineKey, SeverityError,
+			fmt.Sprintf("sendmail command at %q is not executable", path),
+			"make SENDMAIL_COMMAND executable")}
+	}
+	return nil
+}
+
+var vaultwardenSupportedFeatureFlags = []string{
+	"pm-5594-safari-account-switching",
+	"pm-32413-multi-client-password-management",
+	"undetermined-cipher-scenario-logic",
+	"enable-basic-auth-response",
+	"fill-assist-targeting-rules",
+	"ssh-agent-v2",
+	"ssh-ecdsa",
+	"post-quantum-ssh-keys",
+	"windows-desktop-autotype",
+	"windows-desktop-autotype-ga",
+	"innovation-sprint-shared-unlock-part-2",
+	"biometrics-sdk-ipc",
+	"windows-native-credential-sync",
+	"macos-native-credential-sync",
+	"enable-account-encryption-v2-jit-password-registration",
+	"pm-27278-v2-password-registration",
+	"p384-passkeys",
+	"pm-34171-card-scanner",
+	"pm-30529-webauthn-related-origins",
+	"content-script-ipc-channel-framework",
+	"pm-31885-send-controls",
+	"pm-32009-new-item-types",
+	"pm-20558-migrate-myvault-to-myitems",
+	"pm-35928-premium-user-health-reports",
+}
+
+func checkVWFeatureFlags(env Env) []Finding {
+	raw, ok := env.Lookup("EXPERIMENTAL_CLIENT_FEATURE_FLAGS")
+	if !ok || strings.TrimSpace(raw) == "" {
+		return nil
+	}
+	known := map[string]bool{}
+	for _, flag := range vaultwardenSupportedFeatureFlags {
+		known[flag] = true
+	}
+	var findings []Finding
+	for _, entry := range strings.Split(raw, ",") {
+		flag := strings.TrimSpace(entry)
+		if flag == "" {
+			continue
+		}
+		if !known[flag] {
+			findings = append(findings, newVaultwardenFinding(env, "vaultwarden/feature-flags", "EXPERIMENTAL_CLIENT_FEATURE_FLAGS", SeverityWarning,
+				fmt.Sprintf("unrecognized experimental client feature flag %q", flag),
+				"remove the flag or use a flag supported by this Vaultwarden version"))
 		}
 	}
 	return findings

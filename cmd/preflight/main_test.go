@@ -132,3 +132,90 @@ func TestRunCheckOAuth2ProxyAdapter(t *testing.T) {
 		t.Fatalf("exit=%d stdout=%s", code, out.String())
 	}
 }
+
+func TestRunRulesAndExplain(t *testing.T) {
+	t.Parallel()
+	var out, errBuf bytes.Buffer
+	if code := run([]string{"rules"}, &out, &errBuf); code != 0 || !strings.Contains(out.String(), "keycloak") || !strings.Contains(out.String(), "crowdsec") {
+		t.Fatalf("rules exit=%d stdout=%s stderr=%s", code, out.String(), errBuf.String())
+	}
+	out.Reset()
+	if code := run([]string{"rules", "-adapter", "vault", "-format", "json"}, &out, &errBuf); code != 0 {
+		t.Fatalf("rules json exit=%d stderr=%s", code, errBuf.String())
+	}
+	var payload struct {
+		Adapter struct {
+			Name            string `json:"name"`
+			VerifiedVersion string `json:"verified_version"`
+		} `json:"adapter"`
+		Rules []struct {
+			ID        string `json:"id"`
+			Reference string `json:"reference"`
+		} `json:"rules"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &payload); err != nil {
+		t.Fatalf("rules json invalid: %v", err)
+	}
+	if payload.Adapter.Name != "vault" || payload.Adapter.VerifiedVersion == "" || len(payload.Rules) == 0 || payload.Rules[0].Reference == "" {
+		t.Fatalf("rules payload=%+v", payload)
+	}
+	out.Reset()
+	if code := run([]string{"rules", "-adapter", "nope"}, &out, &errBuf); code != 2 {
+		t.Fatalf("unknown adapter rules exit=%d", code)
+	}
+	out.Reset()
+	if code := run([]string{"explain", "keycloak/engine"}, &out, &errBuf); code != 2 {
+		t.Fatalf("explain unknown rule exit=%d, want 2", code)
+	}
+	out.Reset()
+	if code := run([]string{"explain", "keycloak/db"}, &out, &errBuf); code != 0 || !strings.Contains(out.String(), "Rule: keycloak/db") || !strings.Contains(out.String(), "Reference:") {
+		t.Fatalf("explain exit=%d stdout=%s stderr=%s", code, out.String(), errBuf.String())
+	}
+}
+
+func TestRunCheckBaselineAndFormats(t *testing.T) {
+	t.Parallel()
+	bad := writeEnv(t, strings.Replace(validEnvContent(),
+		"GOIABADA_ADMINCONSOLE_OAUTH_CLIENT_SECRET="+strings.Repeat("aB3xY7pQ", 7)+"aB3x",
+		"GOIABADA_ADMINCONSOLE_OAUTH_CLIENT_SECRET=short", 1))
+	dir := t.TempDir()
+	goodBaseline := filepath.Join(dir, "baseline.json")
+	if err := os.WriteFile(goodBaseline, []byte(`{"entries":[{"rule_id":"goiabada/admin-console-secret","file":".env","expires":"2999-01-01","reason":"test"}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out, errBuf bytes.Buffer
+	code := run([]string{"check", "-env-file", bad, "-baseline", goodBaseline, "-format", "markdown"}, &out, &errBuf)
+	if code != 0 || !strings.Contains(out.String(), "## Preflight") || !strings.Contains(errBuf.String(), "suppressed 1") {
+		t.Fatalf("suppressed exit=%d stdout=%s stderr=%s", code, out.String(), errBuf.String())
+	}
+	expiredBaseline := filepath.Join(dir, "expired.json")
+	if err := os.WriteFile(expiredBaseline, []byte(`{"entries":[{"rule_id":"goiabada/admin-console-secret","file":".env","expires":"2000-01-01"}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	errBuf.Reset()
+	code = run([]string{"check", "-env-file", bad, "-baseline", expiredBaseline, "-format", "junit"}, &out, &errBuf)
+	if code != 1 || !strings.Contains(errBuf.String(), "baseline entry expired") || !strings.Contains(out.String(), "<testsuites") {
+		t.Fatalf("expired exit=%d stdout=%s stderr=%s", code, out.String(), errBuf.String())
+	}
+}
+
+func TestRunGithubSummary(t *testing.T) {
+	bad := writeEnv(t, strings.Replace(validEnvContent(),
+		"GOIABADA_ADMINCONSOLE_OAUTH_CLIENT_SECRET="+strings.Repeat("aB3xY7pQ", 7)+"aB3x",
+		"GOIABADA_ADMINCONSOLE_OAUTH_CLIENT_SECRET=short", 1))
+	summary := filepath.Join(t.TempDir(), "summary.md")
+	t.Setenv("GITHUB_STEP_SUMMARY", summary)
+	var out, errBuf bytes.Buffer
+	code := run([]string{"check", "-env-file", bad, "-github-summary"}, &out, &errBuf)
+	if code != 1 {
+		t.Fatalf("exit=%d, want 1", code)
+	}
+	raw, err := os.ReadFile(summary)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), "## Preflight: `goiabada`") || !strings.Contains(string(raw), "goiabada/admin-console-secret") {
+		t.Fatalf("summary=%s", raw)
+	}
+}

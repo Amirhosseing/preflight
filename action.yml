@@ -7,21 +7,25 @@ branding:
 
 inputs:
   adapter:
-    description: Configuration adapter (goiabada, vaultwarden, oauth2-proxy)
+    description: Configuration adapter (goiabada, vaultwarden, oauth2-proxy, keycloak, authelia, vault, openbao, tetragon, falco, trivy, crowdsec)
     required: false
     default: "goiabada"
   path:
-    description: Directory containing the dotenv file, or a path to a dotenv file
+    description: Directory containing the config file, or a path to a config file
     required: false
     default: "."
   env-file:
-    description: Explicit dotenv file to read (overrides path)
+    description: Explicit dotenv/config file to read (overrides path)
     required: false
     default: ""
   from-env:
     description: Read the process environment instead of a file
     required: false
     default: "false"
+  baseline:
+    description: Optional JSON baseline of accepted findings with expiry dates
+    required: false
+    default: ""
   fail-on:
     description: Exit non-zero on findings at or above this severity (error, warning, note, none)
     required: false
@@ -30,6 +34,10 @@ inputs:
     description: Path for the SARIF 2.1.0 report; set to an empty string to skip it
     required: false
     default: "preflight.sarif"
+  github-summary:
+    description: Append a Markdown summary to the GitHub step summary
+    required: false
+    default: "true"
 
 runs:
   using: docker
@@ -40,5 +48,7 @@ runs:
     - -path=${{ inputs.path }}
     - -env-file=${{ inputs.env-file }}
     - -from-env=${{ inputs.from-env }}
+    - -baseline=${{ inputs.baseline }}
     - -fail-on=${{ inputs.fail-on }}
     - -sarif-output=${{ inputs.sarif-output }}
+    - -github-summary=${{ inputs.github-summary }}

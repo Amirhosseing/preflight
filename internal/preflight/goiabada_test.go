@@ -354,3 +354,128 @@ func TestGoiabadaDBTLS(t *testing.T) {
 		t.Fatal("half database TLS pair was not reported")
 	}
 }
+
+func TestGoiabadaBooleanProxiesInternalCA(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	cert, _ := writeSelfSignedPair(t, dir, "ca")
+	t.Run("booleans", func(t *testing.T) {
+		env := baseGoiabadaEnv()
+		env.Values["GOIABADA_AUTHSERVER_TRUST_PROXY_HEADERS"] = "yes"
+		if got := findingsFor(t, env, "goiabada/booleans"); len(got) != 1 {
+			t.Fatalf("bad bool findings=%+v, want one", got)
+		}
+		env.Values["GOIABADA_AUTHSERVER_TRUST_PROXY_HEADERS"] = "true"
+		if got := findingsFor(t, env, "goiabada/booleans"); len(got) != 0 {
+			t.Fatalf("valid bool findings=%+v", got)
+		}
+	})
+	t.Run("trusted proxies", func(t *testing.T) {
+		env := baseGoiabadaEnv()
+		env.Values[envAuthTrustedProxies] = "127.0.0.1,10.0.0.0/8,::1"
+		if got := findingsFor(t, env, "goiabada/trusted-proxies"); len(got) != 0 {
+			t.Fatalf("valid proxies findings=%+v", got)
+		}
+		env.Values[envAuthTrustedProxies] = "[::1]"
+		if got := findingsFor(t, env, "goiabada/trusted-proxies"); len(got) != 1 {
+			t.Fatalf("bracketed IPv6 proxy findings=%+v, want one", got)
+		}
+		env.Values[envAuthTrustedProxies] = "proxy.internal"
+		if got := findingsFor(t, env, "goiabada/trusted-proxies"); len(got) != 1 {
+			t.Fatalf("invalid proxies findings=%+v, want one", got)
+		}
+	})
+	t.Run("internal CA", func(t *testing.T) {
+		env := baseGoiabadaEnv()
+		env.Dir = dir
+		env.Values[envConsoleInternalCA] = "missing.pem"
+		if got := findingsFor(t, env, "goiabada/internal-ca"); len(got) != 1 {
+			t.Fatalf("missing CA findings=%+v, want one", got)
+		}
+		env.Values[envConsoleInternalCA] = cert
+		if got := findingsFor(t, env, "goiabada/internal-ca"); len(got) != 0 {
+			t.Fatalf("valid CA findings=%+v", got)
+		}
+	})
+}
+
+func TestGoiabadaDatabaseRule(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	cert, _ := writeSelfSignedPair(t, dir, "dbtls")
+	t.Run("invalid basics", func(t *testing.T) {
+		env := baseGoiabadaEnv()
+		env.Values[envDBType] = "oracle"
+		env.Values[envDBPort] = "70000"
+		env.Values[envDBMaxOpenConns] = "0"
+		env.Values[envDBMaxIdleConns] = "50"
+		env.Values[envDBConnMaxLifetime] = "forever"
+		env.Values[envDBTLSMode] = "sometimes"
+		if got := findingsFor(t, env, "goiabada/database"); len(got) != 6 {
+			t.Fatalf("findings=%+v, want six", got)
+		}
+	})
+	t.Run("valid sqlite", func(t *testing.T) {
+		env := baseGoiabadaEnv()
+		env.Values[envDBType] = "sqlite"
+		env.Values[envDBPort] = "3306"
+		env.Values[envDBMaxOpenConns] = "20"
+		env.Values[envDBMaxIdleConns] = "10"
+		env.Values[envDBConnMaxLifetime] = "30m"
+		env.Values[envDBConnMaxIdleTime] = "5m"
+		if got := findingsFor(t, env, "goiabada/database"); len(got) != 0 {
+			t.Fatalf("findings=%+v", got)
+		}
+	})
+	t.Run("server name needs verify-full", func(t *testing.T) {
+		env := baseGoiabadaEnv()
+		env.Values[envDBType] = "postgres"
+		env.Values[envDBTLSServerName] = "db.example.com"
+		if got := findingsFor(t, env, "goiabada/database"); len(got) != 1 {
+			t.Fatalf("findings=%+v, want one", got)
+		}
+		env.Values[envDBTLSMode] = "verify-full"
+		if got := findingsFor(t, env, "goiabada/database"); len(got) != 0 {
+			t.Fatalf("findings=%+v", got)
+		}
+	})
+	t.Run("postgres libpq variables", func(t *testing.T) {
+		env := baseGoiabadaEnv()
+		env.Values[envDBType] = "postgres"
+		env.Values["PGSSLMODE"] = "require"
+		if got := findingsFor(t, env, "goiabada/database"); len(got) != 1 {
+			t.Fatalf("findings=%+v, want one", got)
+		}
+	})
+	t.Run("CA file requires verification mode", func(t *testing.T) {
+		env := baseGoiabadaEnv()
+		env.Dir = dir
+		env.Values[envDBType] = "postgres"
+		env.Values[envDBTLSCAFile] = cert
+		if got := findingsFor(t, env, "goiabada/database"); len(got) != 1 {
+			t.Fatalf("findings=%+v, want one", got)
+		}
+		env.Values[envDBTLSMode] = "verify-full"
+		if got := findingsFor(t, env, "goiabada/database"); len(got) != 0 {
+			t.Fatalf("findings=%+v", got)
+		}
+	})
+}
+
+func TestGoiabadaAdminConsoleTLS(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	cert, key := writeSelfSignedPair(t, dir, "console")
+	env := baseGoiabadaEnv()
+	env.Dir = dir
+	env.Values[envConsoleTLSCert] = "console-cert.pem"
+	if got := findingsFor(t, env, "goiabada/tls-pair"); len(got) != 1 {
+		t.Fatalf("half admin console pair findings=%+v, want one", got)
+	}
+	env.Values[envConsoleTLSKey] = "console-key.pem"
+	if got := findingsFor(t, env, "goiabada/tls-pair"); len(got) != 0 {
+		t.Fatalf("valid admin console pair findings=%+v", got)
+	}
+	_ = cert
+	_ = key
+}

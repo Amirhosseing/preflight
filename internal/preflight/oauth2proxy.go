@@ -38,6 +38,10 @@ const (
 	opClientSecretFile            = "OAUTH2_PROXY_CLIENT_SECRET_FILE"
 	opEntraFederatedTokenAuth     = "OAUTH2_PROXY_ENTRA_ID_FEDERATED_TOKEN_AUTH"
 	opOIDCEnabledSigningAlgs      = "OAUTH2_PROXY_OIDC_ENABLED_SIGNING_ALGS"
+	opOIDCIssuerURL               = "OAUTH2_PROXY_OIDC_ISSUER_URL"
+	opSkipOIDCDiscovery           = "OAUTH2_PROXY_SKIP_OIDC_DISCOVERY"
+	opLoginURL                    = "OAUTH2_PROXY_LOGIN_URL"
+	opRedeemURL                   = "OAUTH2_PROXY_REDEEM_URL"
 	opEntraFederatedTokenFilePath = "AZURE_FEDERATED_TOKEN_FILE"
 
 	opUpstreams        = "OAUTH2_PROXY_UPSTREAMS"
@@ -60,18 +64,18 @@ const (
 )
 
 var oauth2ProxyRules = []Rule{
-	{ID: "oauth2-proxy/cookie-secret", Title: "Cookie secret can build an AES cipher", Description: "OAUTH2_PROXY_COOKIE_SECRET or OAUTH2_PROXY_COOKIE_SECRET_FILE is required. The value, optionally base64url-encoded, must decode or fall back to 16, 24 or 32 bytes; a configured file must be readable.", DefaultSeverity: SeverityError},
-	{ID: "oauth2-proxy/cookie", Title: "Cookie options are valid", Description: "OAUTH2_PROXY_COOKIE_REFRESH must be less than OAUTH2_PROXY_COOKIE_EXPIRE, OAUTH2_PROXY_COOKIE_SAMESITE must be '', lax, strict or none, and the cookie name must be valid and at most 256 characters.", DefaultSeverity: SeverityError},
-	{ID: "oauth2-proxy/email-validation", Title: "An email or password allowlist is configured", Description: "At least one of OAUTH2_PROXY_EMAIL_DOMAINS, OAUTH2_PROXY_AUTHENTICATED_EMAILS_FILE or OAUTH2_PROXY_HTPASSWD_FILE is required.", DefaultSeverity: SeverityError},
-	{ID: "oauth2-proxy/client-credentials", Title: "OAuth client credentials are present", Description: "OAUTH2_PROXY_CLIENT_ID is required, and so is a client secret or readable client secret file except for login.gov and Entra ID with federated token auth.", DefaultSeverity: SeverityError},
-	{ID: "oauth2-proxy/provider", Title: "Provider type and provider-specific settings are valid", Description: "OAUTH2_PROXY_PROVIDER must be a supported provider, OIDC signing algorithms must be supported, and Entra ID federated auth needs a readable AZURE_FEDERATED_TOKEN_FILE.", DefaultSeverity: SeverityError},
-	{ID: "oauth2-proxy/redirect-url", Title: "Redirect URL is usable", Description: "OAUTH2_PROXY_REDIRECT_URL must parse as a URL. With no redirect URL, cookie-secure disabled and reverse-proxy disabled, redirects fall back to insecure HTTP.", DefaultSeverity: SeverityError},
-	{ID: "oauth2-proxy/upstreams", Title: "Upstream URLs parse and use a supported scheme", Description: "Each comma-separated OAUTH2_PROXY_UPSTREAMS entry must parse as a URL and use http, https, file, unix or the legacy static:// form.", DefaultSeverity: SeverityError},
-	{ID: "oauth2-proxy/trusted-ips", Title: "Trusted IP allowlists contain IPs or CIDRs", Description: "Each OAUTH2_PROXY_TRUSTED_IPS and OAUTH2_PROXY_TRUSTED_PROXY_IPS entry must be an IP address or CIDR range. Trusted IPs with reverse proxy mode bypass authentication and log a warning.", DefaultSeverity: SeverityError},
-	{ID: "oauth2-proxy/routes", Title: "Route regular expressions compile", Description: "OAUTH2_PROXY_SKIP_AUTH_ROUTES, OAUTH2_PROXY_SKIP_AUTH_REGEX and OAUTH2_PROXY_API_ROUTES entries must be valid Go regular expressions.", DefaultSeverity: SeverityError},
-	{ID: "oauth2-proxy/tls", Title: "TLS certificate and key settings are usable", Description: "Configured app and metrics TLS files must be set as a pair and load as an X.509 key pair; TLS minimum version must be TLS1.2 or TLS1.3; cipher suite names must be known; a metrics HTTPS address needs TLS files.", DefaultSeverity: SeverityError},
-	{ID: "oauth2-proxy/session-cookie", Title: "Minimal session cookies do not request refresh", Description: "OAUTH2_PROXY_SESSION_COOKIE_MINIMAL cannot be combined with a non-zero OAUTH2_PROXY_COOKIE_REFRESH because refresh requires tokens in the session.", DefaultSeverity: SeverityError},
-	{ID: "oauth2-proxy/booleans", Title: "Boolean options are valid", Description: "Boolean environment values must parse with Go boolean syntax; otherwise oauth2-proxy fails to load its configuration.", DefaultSeverity: SeverityError},
+	{ID: "oauth2-proxy/cookie-secret", Title: "Cookie secret can build an AES cipher", Description: "OAUTH2_PROXY_COOKIE_SECRET or OAUTH2_PROXY_COOKIE_SECRET_FILE is required. The value, optionally base64url-encoded, must decode or fall back to 16, 24 or 32 bytes; a configured file must be readable.", DefaultSeverity: SeverityError, Reference: "pkg/validation/cookie.go validateCookieSecret; pkg/encryption/utils.go SecretBytes"},
+	{ID: "oauth2-proxy/cookie", Title: "Cookie options are valid", Description: "OAUTH2_PROXY_COOKIE_REFRESH must be less than OAUTH2_PROXY_COOKIE_EXPIRE, OAUTH2_PROXY_COOKIE_SAMESITE must be '', lax, strict or none, and the cookie name must be valid and at most 256 characters.", DefaultSeverity: SeverityError, Reference: "pkg/validation/cookie.go validateCookie"},
+	{ID: "oauth2-proxy/email-validation", Title: "An email or password allowlist is configured", Description: "At least one of OAUTH2_PROXY_EMAIL_DOMAINS, OAUTH2_PROXY_AUTHENTICATED_EMAILS_FILE or OAUTH2_PROXY_HTPASSWD_FILE is required.", DefaultSeverity: SeverityError, Reference: "pkg/validation/options.go Validate"},
+	{ID: "oauth2-proxy/client-credentials", Title: "OAuth client credentials are present", Description: "OAUTH2_PROXY_CLIENT_ID is required, and so is a client secret or readable client secret file except for login.gov and Entra ID with federated token auth.", DefaultSeverity: SeverityError, Reference: "pkg/validation/providers.go validateProvider/validateClientSecret"},
+	{ID: "oauth2-proxy/provider", Title: "Provider type and provider-specific settings are valid", Description: "OAUTH2_PROXY_PROVIDER must be a supported provider, OIDC signing algorithms must be supported, and Entra ID federated auth needs a readable AZURE_FEDERATED_TOKEN_FILE.", DefaultSeverity: SeverityError, Reference: "pkg/validation/providers.go; providers/providers.go NewProvider"},
+	{ID: "oauth2-proxy/redirect-url", Title: "Redirect URL is usable", Description: "OAUTH2_PROXY_REDIRECT_URL must parse as a URL. With no redirect URL, cookie-secure disabled and reverse-proxy disabled, redirects fall back to insecure HTTP.", DefaultSeverity: SeverityError, Reference: "pkg/validation/options.go Validate"},
+	{ID: "oauth2-proxy/upstreams", Title: "Upstream URLs parse and use a supported scheme", Description: "Each comma-separated OAUTH2_PROXY_UPSTREAMS entry must parse as a URL and use http, https, file, unix or the legacy static:// form.", DefaultSeverity: SeverityError, Reference: "pkg/validation/upstreams.go; pkg/apis/options/legacy_options.go"},
+	{ID: "oauth2-proxy/trusted-ips", Title: "Trusted IP allowlists contain IPs or CIDRs", Description: "Each OAUTH2_PROXY_TRUSTED_IPS and OAUTH2_PROXY_TRUSTED_PROXY_IPS entry must be an IP address or CIDR range. Trusted IPs with reverse proxy mode bypass authentication and log a warning.", DefaultSeverity: SeverityError, Reference: "pkg/validation/allowlist.go"},
+	{ID: "oauth2-proxy/routes", Title: "Route regular expressions compile", Description: "OAUTH2_PROXY_SKIP_AUTH_ROUTES, OAUTH2_PROXY_SKIP_AUTH_REGEX and OAUTH2_PROXY_API_ROUTES entries must be valid Go regular expressions.", DefaultSeverity: SeverityError, Reference: "pkg/validation/allowlist.go"},
+	{ID: "oauth2-proxy/tls", Title: "TLS certificate and key settings are usable", Description: "Configured app and metrics TLS files must be set as a pair and load as an X.509 key pair; TLS minimum version must be TLS1.2 or TLS1.3; cipher suite names must be known; a metrics HTTPS address needs TLS files.", DefaultSeverity: SeverityError, Reference: "pkg/apis/options/legacy_options.go; pkg/proxyhttp/server.go"},
+	{ID: "oauth2-proxy/session-cookie", Title: "Minimal session cookies do not request refresh", Description: "OAUTH2_PROXY_SESSION_COOKIE_MINIMAL cannot be combined with a non-zero OAUTH2_PROXY_COOKIE_REFRESH because refresh requires tokens in the session.", DefaultSeverity: SeverityError, Reference: "pkg/validation/sessions.go validateSessionCookieMinimal"},
+	{ID: "oauth2-proxy/booleans", Title: "Boolean options are valid", Description: "Boolean environment values must parse with Go boolean syntax; otherwise oauth2-proxy fails to load its configuration.", DefaultSeverity: SeverityError, Reference: "pkg/apis/options/load.go"},
 }
 
 // OAuth2ProxyRules returns the adapter's rule catalog.
@@ -140,6 +144,7 @@ func checkOPBooleans(env Env) []Finding {
 		opSessionMinimal,
 		opRelativeRedirect,
 		opEntraFederatedTokenAuth,
+		opSkipOIDCDiscovery,
 	} {
 		raw, ok := opLookup(env, key)
 		if !ok {
@@ -323,6 +328,11 @@ var opSupportedSigningAlgs = map[string]bool{
 	"PS256": true, "PS384": true, "PS512": true,
 }
 
+var opOIDCProviders = map[string]bool{
+	"oidc": true, "adfs": true, "azure": true, "cidaas": true,
+	"gitlab": true, "keycloak-oidc": true, "entra-id": true,
+}
+
 func checkOPProvider(env Env) []Finding {
 	var findings []Finding
 	provider := opProviderName(env)
@@ -330,6 +340,24 @@ func checkOPProvider(env Env) []Finding {
 		findings = append(findings, newOAuth2ProxyFinding(env, "oauth2-proxy/provider", opProvider, SeverityError,
 			fmt.Sprintf("unknown provider type %q", provider),
 			"set OAUTH2_PROXY_PROVIDER to a supported provider such as google, github, oidc or keycloak-oidc"))
+	}
+	if opOIDCProviders[provider] {
+		issuer, _ := opLookup(env, opOIDCIssuerURL)
+		skipDiscovery := opBool(env, opSkipOIDCDiscovery, false)
+		if issuer == "" && !skipDiscovery {
+			findings = append(findings, newOAuth2ProxyFinding(env, "oauth2-proxy/provider", opOIDCIssuerURL, SeverityError,
+				fmt.Sprintf("provider %q requires an OIDC issuer URL when discovery is enabled", provider),
+				"set OAUTH2_PROXY_OIDC_ISSUER_URL to the provider issuer URL"))
+		}
+		if skipDiscovery {
+			login, _ := opLookup(env, opLoginURL)
+			redeem, _ := opLookup(env, opRedeemURL)
+			if login == "" || redeem == "" {
+				findings = append(findings, newOAuth2ProxyFinding(env, "oauth2-proxy/provider", opLoginURL, SeverityError,
+					fmt.Sprintf("provider %q with OAUTH2_PROXY_SKIP_OIDC_DISCOVERY=true needs login and redeem URLs", provider),
+					"set OAUTH2_PROXY_LOGIN_URL and OAUTH2_PROXY_REDEEM_URL"))
+			}
+		}
 	}
 	if raw, ok := opLookup(env, opOIDCEnabledSigningAlgs); ok {
 		for _, alg := range opSplitList(raw) {

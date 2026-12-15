@@ -1,316 +1,951 @@
 # Check catalog
 
-`preflight` ships three adapters. Each rule mirrors a check the product
-applies at startup or on write, so a configuration that passes a plain schema
-validator can still be rejected by the product's own rules.
+`preflight` validates self-hosted security stack configuration against the rules each product applies at startup or on write. Every rule records a reference to the upstream source it was verified against, and each adapter records the upstream commit/version used during verification.
 
-| Adapter | Configuration interface | Rules |
-| --- | --- | --- |
-| `goiabada` | `GOIABADA_*` env variables in a dotenv file or process environment | 10 |
-| `vaultwarden` | Vaultwarden env variables in a dotenv file or process environment | 17 |
-| `oauth2-proxy` | `OAUTH2_PROXY_*` env variables in a dotenv file or process environment | 12 |
+Run `preflight rules` or `preflight rules -adapter <name>` to print this catalog from the binary, and `preflight explain <rule-id>` for one rule.
 
-Source configuration can be a dotenv file (`.env`, `goiabada.env`, or
-`.env.local` in `-path`, or an explicit `-env-file`) or the process environment
-with `-from-env`. Relative certificate and secret-file paths are resolved from
-the directory containing the env file.
+## Adapters
 
-## goiabada
+| Adapter | Interface | Rules | Verified against |
+| --- | --- | --- | --- |
+| `authelia` | config file | 7 | 4cdd4e8 (2026-12-13) |
+| `crowdsec` | config file | 5 | 8a7a177 (2026-12-04) |
+| `falco` | config file | 6 | 7b0da58 (2026-08-21) |
+| `goiabada` | env / dotenv | 14 | d1cd6a92 (2026-12-14) |
+| `keycloak` | env / dotenv | 9 | e6b2070 (2026-12-15) |
+| `oauth2-proxy` | env, TOML, alpha YAML | 12 | b5f2ba9 (2026-12-01) |
+| `openbao` | config file | 6 | ea93649 (2026-12-11) |
+| `tetragon` | config file | 4 | 66b6931 (2026-12-14) |
+| `trivy` | config file | 6 | 70629ab (2026-12-15) |
+| `vault` | config file | 6 | 1dbd3f2 (2026-12-04) |
+| `vaultwarden` | env / dotenv | 20 | d181d2a (2026-12-13) |
 
-### Summary
-
-| Rule ID | Default severity | Checks |
-| --- | --- | --- |
-| `goiabada/admin-console-secret` | error | `GOIABADA_ADMINCONSOLE_OAUTH_CLIENT_SECRET` |
-| `goiabada/weak-client-secret` | warning | placeholders / low variety in the client secret |
-| `goiabada/admin-password` | error | `GOIABADA_ADMIN_PASSWORD` |
-| `goiabada/session-keys` | error | auth server and admin console session key pairs |
-| `goiabada/aes-key` | error | `GOIABADA_AES_ENCRYPTION_KEY` (and previous key) |
-| `goiabada/tls-pair` | error | `GOIABADA_AUTHSERVER_CERTFILE` / `KEYFILE` |
-| `goiabada/base-url` | error | configured base URLs |
-| `goiabada/issuer-length` | warning | auth server base URL as the seeded issuer |
-| `goiabada/admin-email` | error | `GOIABADA_ADMIN_EMAIL` |
-| `goiabada/db-tls` | warning | database TLS files |
-
-### Rules
-
-#### `goiabada/admin-console-secret`
-
-The admin console OAuth client secret must be 60 to 255 characters, all ASCII
-letters, digits, `-`, `_`, or `.`, and must not be empty. The auth server's
-Admin API and recovery action enforce this rule, so a value outside it fails
-at runtime.
-
-**Fix:** reissue a 60-character secret and rotate it with
-`goiabada-authserver rotate-admin-console-secret`.
-
-#### `goiabada/weak-client-secret`
-
-A value can pass the 60-character format rule and still be guessable: one
-repeated character, fewer than eight distinct characters, or a placeholder
-word such as `changeme`, `password`, `secret`, `placeholder`, or `example`.
-The format rule still runs first; a short value reports only
-`goiabada/admin-console-secret`.
-
-**Fix:** generate a random secret, for example `openssl rand -base64 48`, and
-truncate or map it to the allowed character set.
-
-#### `goiabada/admin-password`
-
-The first-start administrator password is rejected when it is `changeme`,
-shorter than 15 characters, or longer than bcrypt's 72-byte limit. A missing
-or empty value is a warning: it is not needed after the first administrator
-exists.
-
-**Fix:** choose a unique password of at least 15 characters and at most 72
-bytes, then remove the variable once the administrator is seeded.
-
-#### `goiabada/session-keys`
-
-Both services need current keys:
-
-- auth server session authentication key: 64 bytes, hex-encoded (128 hex
-  characters)
-- auth server session encryption key: 32 bytes, hex-encoded (64 hex
-  characters)
-- admin console session authentication key: 64 bytes, hex-encoded
-- admin console session encryption key: 32 bytes, hex-encoded
-
-For each service, the two `*_PREVIOUS` keys are optional, but they must be set
-together or both omitted, and each must have the same format as its current
-counterpart. Missing, wrong-length, or non-hex keys are errors.
-
-**Fix:** generate each key with `openssl rand -hex 64` or
-`openssl rand -hex 32` as appropriate.
-
-#### `goiabada/aes-key`
-
-`GOIABADA_AES_ENCRYPTION_KEY` is required and must be a 32-byte hex value (64
-hex characters). If `GOIABADA_AES_ENCRYPTION_KEY_PREVIOUS` is set, it must have
-the same format.
-
-**Fix:** `openssl rand -hex 32`.
-
-#### `goiabada/tls-pair`
-
-When TLS is configured on the auth server, `GOIABADA_AUTHSERVER_CERTFILE` and
-`GOIABADA_AUTHSERVER_KEYFILE` must both be set, both files must exist, and they
-must load together as a valid X.509 certificate/key pair. Setting only one of
-them is an error; leaving both unset is valid.
-
-**Fix:** point both variables at a matching certificate and key, or remove both
-if TLS terminates elsewhere.
-
-#### `goiabada/base-url`
-
-Checks `GOIABADA_AUTHSERVER_BASEURL`, `GOIABADA_ADMINCONSOLE_BASEURL`, and
-`GOIABADA_AUTHSERVER_INTERNALBASEURL` when set. Each must be an absolute `http`
-or `https` URL with a host and no user info, query string, or fragment. A
-trailing slash is reported as a warning.
-
-**Fix:** use the canonical base URL without trailing slash or credentials.
-
-#### `goiabada/issuer-length`
-
-The first start seeds the auth server base URL as the OIDC issuer, which allows
-at most 60 UTF-16 code units. Longer values are reported as a warning before
-the first start.
-
-**Fix:** shorten the auth server base URL before seeding.
-
-#### `goiabada/admin-email`
-
-`GOIABADA_ADMIN_EMAIL`, when set, must be one bare email address. Display-name
-forms such as `Admin <admin@example.com>` and malformed values are errors.
-Missing or empty is not reported.
-
-**Fix:** set a single bare address such as `admin@example.com`.
-
-#### `goiabada/db-tls`
-
-Checks the optional database TLS variables:
-
-- `GOIABADA_DB_TLS_CA_FILE`
-- `GOIABADA_DB_TLS_CLIENT_CERT_FILE`
-- `GOIABADA_DB_TLS_CLIENT_KEY_FILE`
-
-Setting a client certificate without its key (or the reverse) is a warning, and
-any configured file that does not exist is a warning.
-
-**Fix:** set both client variables or neither, and point every configured
-variable at an existing file.
-
-## vaultwarden
-
-Vaultwarden reads configuration from environment variables and an `ENV_FILE`
-dotenv file (`.env` by default). Rules mirror `validate_config` in
-`src/config.rs` of the upstream Vaultwarden source.
-
-### Summary
-
-| Rule ID | Default severity | Checks |
-| --- | --- | --- |
-| `vaultwarden/domain` | error | `DOMAIN` is an http(s) URL (missing is a warning) |
-| `vaultwarden/admin-token` | error | `ADMIN_TOKEN` shape (plaintext/empty are warnings) |
-| `vaultwarden/database-url` | error | `DATABASE_URL` scheme |
-| `vaultwarden/database-pool` | error | database pool bounds and timeouts |
-| `vaultwarden/password-iterations` | error | `PASSWORD_ITERATIONS` >= 100000 |
-| `vaultwarden/fill-assist-rules-url` | error | `FILL_ASSIST_RULES_URL` HTTPS URL |
-| `vaultwarden/allowed-connect-src` | error | `ALLOWED_CONNECT_SRC` HTTPS entries |
-| `vaultwarden/signups-domains-whitelist` | error | no empty whitelist tokens |
-| `vaultwarden/passkey-login-extra-origins` | error | `PASSKEY_LOGIN_EXTRA_ORIGINS` entries |
-| `vaultwarden/org-creation-users` | error | `ORG_CREATION_USERS` entries |
-| `vaultwarden/push-notifications` | error | `PUSH_*` credentials and URLs |
-| `vaultwarden/sso` | error | `SSO_ENABLED` credentials and authority |
-| `vaultwarden/mfa-providers` | error | Duo and Yubico pairs |
-| `vaultwarden/smtp` | error | SMTP and email 2FA consistency |
-| `vaultwarden/icon-service` | error | icon service and redirect code |
-| `vaultwarden/rate-limits` | error | rate limits and timeout bounds |
-| `vaultwarden/trusted-proxies` | error | proxy IP/CIDR entries (`all` is a warning) |
-
-### Rules
-
-- **`vaultwarden/domain`** — `DOMAIN` must start with `http://` or `https://`
-  (case-insensitive); trailing slashes are trimmed by the product. Missing
-  `DOMAIN` falls back to `http://localhost`, reported as a warning.
-- **`vaultwarden/admin-token`** — when admin auth is not disabled, a token
-  starting with `$argon2` must be a valid Argon2 PHC string (algorithm, `m`,
-  `t`, `p` parameters, salt and hash). A plaintext token is a warning; an
-  empty token disables the admin page and is a warning.
-- **`vaultwarden/database-url`** — explicit URLs must use `mysql:`, `mariadb:`,
-  `postgresql:`, `postgres:` or `sqlite:`; empty values and unknown `://`
-  schemes are errors. A bare legacy path is accepted only by the product when
-  the SQLite file exists at runtime, so its existence is not checked here.
-- **`vaultwarden/database-pool`** — `DATABASE_MIN_CONNS` and
-  `DATABASE_MAX_CONNS` must be 1–256 with min <= max; `DATABASE_TIMEOUT` and
-  `DATABASE_IDLE_TIMEOUT` must be at least 1 second.
-- **`vaultwarden/password-iterations`** — `PASSWORD_ITERATIONS` must be at
-  least 100000.
-- **`vaultwarden/fill-assist-rules-url`** — must be an HTTPS URL with a host,
-  no credentials, no query, no fragment, and no surrounding whitespace.
-- **`vaultwarden/allowed-connect-src`** — every whitespace-separated entry must
-  start with `https://` and parse as a URL.
-- **`vaultwarden/signups-domains-whitelist`** — a non-empty comma-separated
-  whitelist cannot contain empty tokens.
-- **`vaultwarden/passkey-login-extra-origins`** — each comma-separated entry
-  must parse as an origin without query/fragment or a path beyond `/`.
-- **`vaultwarden/org-creation-users`** — empty, `all`, `none`, or a
-  comma-separated list where every entry contains `@`.
-- **`vaultwarden/push-notifications`** — with `PUSH_ENABLED=true`,
-  `PUSH_INSTALLATION_ID` and `PUSH_INSTALLATION_KEY` must be non-empty, and
-  `PUSH_RELAY_URI` / `PUSH_IDENTITY_URI` must be valid `https://` URLs.
-- **`vaultwarden/sso`** — with `SSO_ENABLED=true`, `SSO_CLIENT_ID`,
-  `SSO_CLIENT_SECRET` and `SSO_AUTHORITY` are required, and the authority must
-  be an absolute http(s) URL with a host and no query or fragment.
-- **`vaultwarden/mfa-providers`** — Duo values (`DUO_HOST`, `DUO_IKEY`,
-  `DUO_SKEY`) must be all set or all absent; Yubico needs both
-  `YUBICO_CLIENT_ID` and `YUBICO_SECRET_KEY`; `YUBICO_SERVER` must start with
-  `https://`.
-- **`vaultwarden/smtp`** — `SMTP_SECURITY` must be `off`, `starttls` or
-  `force_tls`; without `USE_SENDMAIL`, `SMTP_HOST`/`SMTP_FROM` and
-  `SMTP_USERNAME`/`SMTP_PASSWORD` are configured in pairs. `SMTP_FROM` must be
-  a valid address when mail is configured; `EMAIL_TOKEN_SIZE` must be at least
-  6 when email 2FA is enabled; email 2FA enforce/fallback flags need a mail
-  transport.
-- **`vaultwarden/icon-service`** — `ICON_SERVICE` is `internal`, `bitwarden`,
-  `duckduckgo`, `google`, or a custom `http*` URL with exactly one `{}`;
-  `ICON_REDIRECT_CODE` is one of 301, 302, 307, 308.
-- **`vaultwarden/rate-limits`** — rate-limit seconds/bursts and
-  `INVITATION_EXPIRATION_HOURS` must be at least 1;
-  `TWO_FACTOR_REMEMBER_DAYS` must be 1–90.
-- **`vaultwarden/trusted-proxies`** — unless `IP_HEADER_TRUSTED_PROXIES` is
-  `all` or `local`, each entry must be an IP or CIDR. `all` is accepted by the
-  product but reported as a warning because any client can set the trusted IP
-  header.
-
-Vaultwarden ignores an unparseable boolean or integer environment variable and
-falls back to its default; those cases are warnings. Invalid values that reach
-the product's range checks are errors.
-
-Not checked by this adapter: `CLIENT_KDF_ITER` (ignored by release builds
-without `unsafe_test_mode`), sendmail binary existence, legacy bare SQLite path
-existence, and the product's `*_FILE` secret-file variants.
-
-## oauth2-proxy
-
-oauth2-proxy maps configuration keys to `OAUTH2_PROXY_*` environment variables
-(legacy single-provider keys, plural names for list options). Rules mirror
-`pkg/validation` and the legacy option conversion in upstream oauth2-proxy.
-As with Viper's default settings, an empty environment variable is treated as
-unset.
-
-### Summary
-
-| Rule ID | Default severity | Checks |
-| --- | --- | --- |
-| `oauth2-proxy/cookie-secret` | error | cookie secret present and AES key length |
-| `oauth2-proxy/cookie` | error | cookie refresh/expire, SameSite, cookie name |
-| `oauth2-proxy/email-validation` | error | email domain or allowlist file configured |
-| `oauth2-proxy/client-credentials` | error | client id and client secret/file |
-| `oauth2-proxy/provider` | error | provider type, signing algorithms, provider settings |
-| `oauth2-proxy/redirect-url` | error | redirect URL parsing (insecure fallback is a warning) |
-| `oauth2-proxy/upstreams` | error | upstream URL parsing and scheme |
-| `oauth2-proxy/trusted-ips` | error | trusted IP/CIDR syntax (bypass warning) |
-| `oauth2-proxy/routes` | error | route regular expressions compile |
-| `oauth2-proxy/tls` | error | TLS pairs, min version, cipher names, metrics TLS |
-| `oauth2-proxy/session-cookie` | error | minimal cookie vs cookie refresh |
-| `oauth2-proxy/booleans` | error | boolean environment values parse |
-
-### Rules
-
-- **`oauth2-proxy/cookie-secret`** — requires `OAUTH2_PROXY_COOKIE_SECRET` or
-  `OAUTH2_PROXY_COOKIE_SECRET_FILE`. The value, optionally base64url-encoded,
-  must resolve to 16, 24 or 32 bytes; a configured file must be readable and
-  have the same byte length.
-- **`oauth2-proxy/cookie`** — `OAUTH2_PROXY_COOKIE_REFRESH` must be less than
-  `OAUTH2_PROXY_COOKIE_EXPIRE` (when expire is non-zero), durations must parse,
-  `OAUTH2_PROXY_COOKIE_SAMESITE` must be empty, `none`, `lax` or `strict`, and
-  `OAUTH2_PROXY_COOKIE_NAME` must be a valid HTTP cookie name no longer than
-  256 characters.
-- **`oauth2-proxy/email-validation`** — at least one of
-  `OAUTH2_PROXY_EMAIL_DOMAINS`, `OAUTH2_PROXY_AUTHENTICATED_EMAILS_FILE` or
-  `OAUTH2_PROXY_HTPASSWD_FILE` is required.
-- **`oauth2-proxy/client-credentials`** — `OAUTH2_PROXY_CLIENT_ID` is required;
-  a client secret or readable `OAUTH2_PROXY_CLIENT_SECRET_FILE` is required
-  except for `login.gov` and `entra-id` with
-  `OAUTH2_PROXY_ENTRA_ID_FEDERATED_TOKEN_AUTH=true`.
-- **`oauth2-proxy/provider`** — `OAUTH2_PROXY_PROVIDER` must be one of the
-  supported provider types (default `google`), OIDC signing algorithm entries
-  must be supported, Entra ID federated auth needs a readable
-  `AZURE_FEDERATED_TOKEN_FILE`, and Google service-account settings are checked
-  when configured.
-- **`oauth2-proxy/redirect-url`** — `OAUTH2_PROXY_REDIRECT_URL` must parse; when
-  it is unset with cookie-secure and reverse-proxy disabled, redirects fall
-  back to insecure HTTP (warning).
-- **`oauth2-proxy/upstreams`** — each comma-separated
-  `OAUTH2_PROXY_UPSTREAMS` entry must parse and use `http`, `https`, `file`,
-  `unix`, or the legacy `static://` form.
-- **`oauth2-proxy/trusted-ips`** — entries in `OAUTH2_PROXY_TRUSTED_IPS` and
-  `OAUTH2_PROXY_TRUSTED_PROXY_IPS` must be IP addresses or CIDR ranges.
-  Trusted IPs combined with `OAUTH2_PROXY_REVERSE_PROXY=true` produce a warning
-  about authentication bypass.
-- **`oauth2-proxy/routes`** — entries in `OAUTH2_PROXY_SKIP_AUTH_ROUTES`,
-  `OAUTH2_PROXY_SKIP_AUTH_REGEX` and `OAUTH2_PROXY_API_ROUTES` must compile as
-  Go regular expressions.
-- **`oauth2-proxy/tls`** — `OAUTH2_PROXY_TLS_CERT_FILE` /
-  `OAUTH2_PROXY_TLS_KEY_FILE` and the metrics pair must be set together and
-  load as an X.509 pair; `OAUTH2_PROXY_TLS_MIN_VERSION` must be `TLS1.2` or
-  `TLS1.3`; cipher suite names must be known to Go's `crypto/tls`; a non-empty
-  metrics secure address requires metrics TLS files.
-- **`oauth2-proxy/session-cookie`** — `OAUTH2_PROXY_SESSION_COOKIE_MINIMAL=true`
-  cannot be combined with a non-zero `OAUTH2_PROXY_COOKIE_REFRESH`.
-- **`oauth2-proxy/booleans`** — boolean options (`COOKIE_SECURE`,
-  `REVERSE_PROXY`, `SESSION_COOKIE_MINIMAL`, `RELATIVE_REDIRECT_URL`,
-  `ENTRA_ID_FEDERATED_TOKEN_AUTH`) must parse as Go booleans.
-
-Not checked by this adapter: TOML config files and alpha YAML configuration
-(including injected-header claim checks), network OIDC discovery, and Redis
-connectivity checks.
+Environment-based adapters read a dotenv file (`.env`, `<adapter>.env`, `goiabada.env`, `.env.local` in `-path`, or an explicit `-env-file`) or the process environment with `-from-env`. File-based adapters read the config file passed in `-path`/`-env-file` or a default filename in a directory. Relative certificate and secret paths are resolved from the directory containing the config file.
 
 ## Severity policy
 
 - **error** — the product refuses to start or rejects the value at runtime.
-- **warning** — the configuration works today but is likely to fail later, is
-  weak, is ignored by the product in favor of a default, or is inconsistent.
-- **note** — reserved for informational findings; no rule currently emits one
-  by default.
+- **warning** — the configuration works today but is likely to fail later, is weak, is ignored in favor of a default, or is inconsistent.
+- **note** — reserved for informational findings; no rule currently emits one by default.
+
+## authelia
+
+Authelia authentication and authorization gateway (YAML). Verified against `4cdd4e8 (2026-12-13)` (https://github.com/authelia/authelia).
+
+Reads an Authelia YAML configuration file. Relative TLS paths are resolved from the config file directory. Network checks such as LDAP connectivity and OIDC discovery are not performed.
+
+### `authelia/access-control`
+
+**Severity:** error  
+**Title:** Access control policy and rules are valid
+
+default_policy must be bypass, one_factor, two_factor or deny; with no rules the default policy must be one_factor or two_factor; each rule needs a domain or domain_regex and one of the valid policies.
+
+**Reference:** internal/configuration/validator/access_control.go
+
+### `authelia/authentication-backend`
+
+**Severity:** error  
+**Title:** Authentication backend is configured correctly
+
+Exactly one of file or ldap must be configured; a file backend needs a path and a supported password algorithm (argon2, sha2crypt, pbkdf2, scrypt, bcrypt).
+
+**Reference:** internal/configuration/validator/authentication.go
+
+### `authelia/session`
+
+**Severity:** error  
+**Title:** Session storage, secret and cookies are valid
+
+Session storage must be internal or cache; a secret is required unless an internal session falls back to storage.encryption_key (warning); cookie domains and Authelia URLs must be valid; cookies and legacy domain cannot be combined.
+
+**Reference:** internal/configuration/validator/session.go
+
+### `authelia/storage`
+
+**Severity:** error  
+**Title:** Storage database and encryption key are valid
+
+storage.encryption_key is required and at least 20 characters; exactly one of local, mysql or postgres is configured; local needs path and SQL backends need address, username and database.
+
+**Reference:** internal/configuration/validator/storage.go
+
+### `authelia/tls`
+
+**Severity:** error  
+**Title:** Server TLS files exist and are paired
+
+server.tls.certificate and key must be set together and refer to existing files; client_certificates require server TLS files and must exist.
+
+**Reference:** internal/configuration/validator/server.go
+
+### `authelia/notifier`
+
+**Severity:** error  
+**Title:** Notifier is configured correctly
+
+Exactly one of smtp or filesystem is required; filesystem needs filename; SMTP needs sender and address (or host/port, not both) with port in range; disabling StartTLS is warned.
+
+**Reference:** internal/configuration/validator/notifier.go
+
+### `authelia/oidc`
+
+**Severity:** error  
+**Title:** OIDC provider keys, clients and PKCE are valid
+
+An OIDC provider needs at least one client, a jwks or issuer_private_key (not both), valid enforce_pkce, and at least one client; discovery signed response settings are checked.
+
+**Reference:** internal/configuration/validator/identity_providers.go
+
+## crowdsec
+
+CrowdSec security engine configuration (YAML). Verified against `8a7a177 (2026-12-04)` (https://github.com/crowdsecurity/crowdsec).
+
+Reads a CrowdSec YAML configuration file. CrowdSec uses strict YAML decoding, so unknown top-level fields are errors.
+
+### `crowdsec/unknown-fields`
+
+**Severity:** error  
+**Title:** No unknown top-level configuration fields
+
+CrowdSec decodes its YAML with KnownFields(true); an unknown top-level key makes configuration loading fail.
+
+**Reference:** pkg/csconfig/config.go NewConfig
+
+### `crowdsec/logging`
+
+**Severity:** error  
+**Title:** Log media, format and levels are supported
+
+common.log_media must be stdout, file or syslog; log_format must be text or json; log levels must be valid logrus levels.
+
+**Reference:** pkg/logging/standard.go; pkg/logging/types.go
+
+### `crowdsec/database`
+
+**Severity:** error  
+**Title:** Database configuration is valid
+
+db_config is required; type must be sqlite, mysql, postgres, postgresql or pgx; sqlite needs db_path; network databases need db_name and host or socket path; MySQL TLS files must form a valid pair.
+
+**Reference:** pkg/csconfig/database.go LoadDBConfig and ConnectionString
+
+### `crowdsec/api-server`
+
+**Severity:** error  
+**Title:** Local API server listener and TLS are valid
+
+Unless API is disabled, a server must define listen_uri or listen_socket; TLS cert/key must be paired and load; client_verification must be supported.
+
+**Reference:** pkg/csconfig/api.go LocalApiServerCfg; pkg/csconfig/tls.go
+
+### `crowdsec/metrics`
+
+**Severity:** error  
+**Title:** Prometheus and pprof endpoints are valid
+
+Prometheus level must be none, aggregated or full; Prometheus and pprof listen ports must be between 1 and 65535 when set.
+
+**Reference:** pkg/metrics/metrics.go; pkg/csconfig/config.go
+
+## falco
+
+Falco runtime security configuration (YAML). Verified against `7b0da58 (2026-08-21)` (https://github.com/falcosecurity/falco).
+
+Reads a Falco YAML configuration file. Rules mirror `userspace/falco/configuration.cpp` validation.
+
+### `falco/engine`
+
+**Severity:** error  
+**Title:** Engine kind and replay settings are valid
+
+engine.kind must be kmod, modern_ebpf, replay or nodriver; replay requires engine.replay.capture_file; buf_size_preset flags are checked when present.
+
+**Reference:** userspace/falco/configuration.cpp load_engine_config
+
+### `falco/rules`
+
+**Severity:** error  
+**Title:** Rule sources and matching strategy are valid
+
+rules_files and the deprecated rules_file cannot both be set; rule_matching must be first or all.
+
+**Reference:** userspace/falco/configuration.cpp load_yaml
+
+### `falco/priority`
+
+**Severity:** error  
+**Title:** Minimum priority is a Falco priority
+
+priority must be one of emergency, alert, critical, error, warning, notice, informational or debug.
+
+**Reference:** userspace/falco/configuration.cpp; falco_common::parse_priority
+
+### `falco/webserver`
+
+**Severity:** error  
+**Title:** Webserver listen address, port and TLS certificate are valid
+
+webserver.listen_address must be an IP address, listen_port must be 1-65535, and ssl_enabled requires a readable ssl_certificate file.
+
+**Reference:** userspace/falco/configuration.cpp; webserver.cpp
+
+### `falco/reload-control`
+
+**Severity:** error  
+**Title:** Reload control socket path is valid
+
+When reload_control.enabled is true, reload_control.socket must be an absolute normalized file path shorter than the Unix socket path limit.
+
+**Reference:** userspace/falco/configuration.cpp
+
+### `falco/event-drops`
+
+**Severity:** error  
+**Title:** Syscall event drop actions and thresholds are valid
+
+actions entries must be ignore, log, alert or exit; ignore cannot be combined with log or alert; threshold must be in [0,1]; syscall_event_timeouts.max_consecutives must be greater than zero.
+
+**Reference:** userspace/falco/configuration.cpp
+
+## goiabada
+
+Goiabada auth server and admin console. Verified against `d1cd6a92 (2026-12-14)` (https://github.com/leodip/goiabada).
+
+Reads `GOIABADA_*` variables from a dotenv file or the process environment. Checks cover both `goiabada-authserver` and `goiabada-adminconsole`. The weak client secret rule is an additional security hardening check layered on the format rule.
+
+### `goiabada/admin-console-secret`
+
+**Severity:** error  
+**Title:** Admin console client secret meets the client secret rule
+
+The secret must be 60 to 255 characters, each an ASCII letter, digit, '-', '_' or '.', as the auth server's Admin API and recovery action require.
+
+**Reference:** adminconsole/internal/config; authserver client secret validation
+
+### `goiabada/weak-client-secret`
+
+**Severity:** warning  
+**Title:** Admin console client secret is not a placeholder or low-variety value
+
+A secret that passes the 60-character format rule can still be guessable when it repeats one character or contains a placeholder word. Use a randomly generated secret.
+
+**Reference:** security hardening layered on admin-console-secret
+
+### `goiabada/admin-password`
+
+**Severity:** error  
+**Title:** First administrator password is usable
+
+The first start refuses a password shorter than 15 characters, longer than bcrypt's 72 bytes, or the published 'changeme'.
+
+**Reference:** authserver cmd/goiabada-authserver seed admin validation
+
+### `goiabada/session-keys`
+
+**Severity:** error  
+**Title:** Session keys are present and well formed
+
+Each server's current pair is required: a 64-byte authentication key and a 32-byte encryption key, hex-encoded. A previous pair is both present or both absent.
+
+**Reference:** authserver and adminconsole session key validation
+
+### `goiabada/aes-key`
+
+**Severity:** error  
+**Title:** Data encryption key is a 32-byte hex key
+
+The auth server encrypts stored secrets with GOIABADA_AES_ENCRYPTION_KEY, a 32-byte hex value; the previous key, when set, must be one too.
+
+**Reference:** authserver cmd/goiabada-authserver AES key validation
+
+### `goiabada/tls-pair`
+
+**Severity:** error  
+**Title:** TLS certificate and key are a pair that loads
+
+GOIABADA_AUTHSERVER_CERTFILE and GOIABADA_AUTHSERVER_KEYFILE are both set or both empty, the files exist, and they form a loadable pair.
+
+**Reference:** adminconsole and authserver internal/config TLS file loading
+
+### `goiabada/base-url`
+
+**Severity:** error  
+**Title:** Configured base URLs are valid
+
+A base URL is an absolute http or https URL with a host, no user info, query, fragment or trailing slash.
+
+**Reference:** core/baseurl; adminconsole and authserver config.go checkBaseURL
+
+### `goiabada/issuer-length`
+
+**Severity:** warning  
+**Title:** Issuer (auth server base URL) fits the settings column
+
+The first start seeds the auth server base URL as the issuer, which allows at most 60 UTF-16 code units.
+
+**Reference:** authserver issuer settings storage limit
+
+### `goiabada/admin-email`
+
+**Severity:** error  
+**Title:** First administrator email is a single address
+
+GOIABADA_ADMIN_EMAIL, when set, must be one bare email address; it is seeded with the first administrator.
+
+**Reference:** authserver internal/config AdminEmail
+
+### `goiabada/db-tls`
+
+**Severity:** warning  
+**Title:** Database TLS files are consistent
+
+A client certificate without its key, a key without its certificate, or a missing CA file is a configuration error the database driver refuses.
+
+**Reference:** authserver internal/config checkDatabaseTLS file checks
+
+### `goiabada/database`
+
+**Severity:** error  
+**Title:** Database type, pool, TLS mode and driver options are valid
+
+DB_TYPE is sqlite, mysql, postgres or mssql; DB_PORT is a valid TCP port; pool bounds and durations are non-negative and idle <= open; DB_TLS_MODE is one of the five known modes; PostgreSQL refuses libpq PGSSL* variables.
+
+**Reference:** authserver internal/config DatabaseConfig, checkDatabaseFlags, checkDatabaseTLS
+
+### `goiabada/booleans`
+
+**Severity:** error  
+**Title:** Boolean environment variables parse as booleans
+
+Boolean settings are parsed with strconv.ParseBool by both binaries; a malformed boolean makes configuration loading fail.
+
+**Reference:** adminconsole and authserver internal/config getEnvAsBool
+
+### `goiabada/trusted-proxies`
+
+**Severity:** error  
+**Title:** Trusted proxy entries are IPs or CIDRs
+
+Both binaries parse the trusted proxy list at startup regardless of TRUST_PROXY_HEADERS; every non-empty entry must be an IP address or CIDR range.
+
+**Reference:** core/httpmw/middleware_realip.go ParseTrustedProxies
+
+### `goiabada/internal-ca`
+
+**Severity:** error  
+**Title:** Admin console internal CA file is readable and holds certificates
+
+GOIABADA_ADMINCONSOLE_INTERNAL_CA_FILE, when set, is read at startup and must be readable and contain at least one PEM certificate.
+
+**Reference:** adminconsole internal/config config.go readInternalRoots
+
+## keycloak
+
+Keycloak identity and access management server (env). Verified against `e6b2070 (2026-12-15)` (https://github.com/keycloak/keycloak).
+
+Reads `KC_*` environment variables from a dotenv file or the process environment. Rules mirror Keycloak's Quarkus config options and hostname/proxy property mappers.
+
+### `keycloak/db`
+
+**Severity:** error  
+**Title:** Database type and JDBC URL are consistent
+
+KC_DB must be a supported database alias, production databases need KC_DB_URL or KC_DB_URL_HOST, and a JDBC URL should use the prefix for the selected database.
+
+**Reference:** quarkus/config-api DatabaseOptions; DatabaseTlsMode
+
+### `keycloak/tls`
+
+**Severity:** error  
+**Title:** HTTPS certificate, key and key store settings are usable
+
+KC_HTTPS_CERTIFICATE_FILE and KC_HTTPS_CERTIFICATE_KEY_FILE must be set together, exist and form a valid key pair; a configured key store must exist; a default 'password' key store password is warned about; HTTPS client auth must be none, request or required.
+
+**Reference:** quarkus/config-api HttpOptions
+
+### `keycloak/hostname`
+
+**Severity:** error  
+**Title:** Hostname settings are valid
+
+KC_HOSTNAME and KC_HOSTNAME_ADMIN must be valid hostnames or full http(s) URLs as appropriate, dynamic backchannel hostnames need a full URL, and removed hostname v1 options are reported.
+
+**Reference:** quarkus/config-api HostnameV2Options; HostnameV2PropertyMappers
+
+### `keycloak/proxy`
+
+**Severity:** error  
+**Title:** Proxy settings are valid and not mutually exclusive
+
+KC_PROXY_HEADERS must be forwarded or xforwarded, proxy protocol cannot be combined with proxy headers, trusted proxy addresses must be IPs, CIDRs or hostnames with optional ports, and the removed KC_PROXY option is reported.
+
+**Reference:** quarkus/config-api ProxyOptions; ProxyPropertyMappers
+
+### `keycloak/booleans`
+
+**Severity:** error  
+**Title:** Boolean options parse as booleans
+
+Known KC_* boolean options must be true or false; invalid values prevent Keycloak from resolving its configuration.
+
+**Reference:** quarkus/config-api OptionBuilder boolean options
+
+### `keycloak/logging`
+
+**Severity:** error  
+**Title:** Log levels and syslog options are supported
+
+Log levels must be one of off, fatal, error, warn, info, debug, trace, all; syslog type must be rfc3164 or rfc5424 and protocol tcp, udp or ssl-tcp.
+
+**Reference:** quarkus/config-api LoggingOptions
+
+### `keycloak/bootstrap-admin`
+
+**Severity:** error  
+**Title:** Bootstrap administrator credentials are usable
+
+KC_BOOTSTRAP_ADMIN_USERNAME and KC_BOOTSTRAP_ADMIN_PASSWORD must be set together; legacy KEYCLOAK_ADMIN options are reported; weak or default passwords are warned about.
+
+**Reference:** quarkus/config-api BootstrapAdminOptions
+
+### `keycloak/db-tls`
+
+**Severity:** error  
+**Title:** Database TLS options are valid
+
+KC_DB_TLS_MODE must be disabled or verify-server, and a configured DB TLS trust store file must be readable.
+
+**Reference:** quarkus/config-api DatabaseOptions.DatabaseTlsMode
+
+### `keycloak/ports`
+
+**Severity:** error  
+**Title:** HTTP and HTTPS ports are valid
+
+KC_HTTP_PORT and KC_HTTPS_PORT must be integer TCP ports between 1 and 65535; KC_HTTP_RELATIVE_PATH must start with '/'.
+
+**Reference:** quarkus/config-api HttpOptions
+
+## oauth2-proxy
+
+OAuth2 Proxy authentication gateway (env, TOML and alpha YAML). Verified against `b5f2ba9 (2026-12-01)` (https://github.com/oauth2-proxy/oauth2-proxy).
+
+Env mode reads `OAUTH2_PROXY_*` variables (empty variables are treated as unset, matching Viper's default), TOML mode reads flat legacy config keys, and YAML mode reads the alpha config (`providers`, `upstreamConfig`, `server`, `metricsServer`, `injectRequestHeaders`, `injectResponseHeaders`). Alpha YAML header claim checks also consult `OAUTH2_PROXY_SESSION_COOKIE_MINIMAL` from the process environment.
+
+### `oauth2-proxy/cookie-secret`
+
+**Severity:** error  
+**Title:** Cookie secret can build an AES cipher
+
+OAUTH2_PROXY_COOKIE_SECRET or OAUTH2_PROXY_COOKIE_SECRET_FILE is required. The value, optionally base64url-encoded, must decode or fall back to 16, 24 or 32 bytes; a configured file must be readable.
+
+**Reference:** pkg/validation/cookie.go validateCookieSecret; pkg/encryption/utils.go SecretBytes
+
+### `oauth2-proxy/cookie`
+
+**Severity:** error  
+**Title:** Cookie options are valid
+
+OAUTH2_PROXY_COOKIE_REFRESH must be less than OAUTH2_PROXY_COOKIE_EXPIRE, OAUTH2_PROXY_COOKIE_SAMESITE must be '', lax, strict or none, and the cookie name must be valid and at most 256 characters.
+
+**Reference:** pkg/validation/cookie.go validateCookie
+
+### `oauth2-proxy/email-validation`
+
+**Severity:** error  
+**Title:** An email or password allowlist is configured
+
+At least one of OAUTH2_PROXY_EMAIL_DOMAINS, OAUTH2_PROXY_AUTHENTICATED_EMAILS_FILE or OAUTH2_PROXY_HTPASSWD_FILE is required.
+
+**Reference:** pkg/validation/options.go Validate
+
+### `oauth2-proxy/client-credentials`
+
+**Severity:** error  
+**Title:** OAuth client credentials are present
+
+OAUTH2_PROXY_CLIENT_ID is required, and so is a client secret or readable client secret file except for login.gov and Entra ID with federated token auth.
+
+**Reference:** pkg/validation/providers.go validateProvider/validateClientSecret
+
+### `oauth2-proxy/provider`
+
+**Severity:** error  
+**Title:** Provider type and provider-specific settings are valid
+
+OAUTH2_PROXY_PROVIDER must be a supported provider, OIDC signing algorithms must be supported, and Entra ID federated auth needs a readable AZURE_FEDERATED_TOKEN_FILE.
+
+**Reference:** pkg/validation/providers.go; providers/providers.go NewProvider
+
+### `oauth2-proxy/redirect-url`
+
+**Severity:** error  
+**Title:** Redirect URL is usable
+
+OAUTH2_PROXY_REDIRECT_URL must parse as a URL. With no redirect URL, cookie-secure disabled and reverse-proxy disabled, redirects fall back to insecure HTTP.
+
+**Reference:** pkg/validation/options.go Validate
+
+### `oauth2-proxy/upstreams`
+
+**Severity:** error  
+**Title:** Upstream URLs parse and use a supported scheme
+
+Each comma-separated OAUTH2_PROXY_UPSTREAMS entry must parse as a URL and use http, https, file, unix or the legacy static:// form.
+
+**Reference:** pkg/validation/upstreams.go; pkg/apis/options/legacy_options.go
+
+### `oauth2-proxy/trusted-ips`
+
+**Severity:** error  
+**Title:** Trusted IP allowlists contain IPs or CIDRs
+
+Each OAUTH2_PROXY_TRUSTED_IPS and OAUTH2_PROXY_TRUSTED_PROXY_IPS entry must be an IP address or CIDR range. Trusted IPs with reverse proxy mode bypass authentication and log a warning.
+
+**Reference:** pkg/validation/allowlist.go
+
+### `oauth2-proxy/routes`
+
+**Severity:** error  
+**Title:** Route regular expressions compile
+
+OAUTH2_PROXY_SKIP_AUTH_ROUTES, OAUTH2_PROXY_SKIP_AUTH_REGEX and OAUTH2_PROXY_API_ROUTES entries must be valid Go regular expressions.
+
+**Reference:** pkg/validation/allowlist.go
+
+### `oauth2-proxy/tls`
+
+**Severity:** error  
+**Title:** TLS certificate and key settings are usable
+
+Configured app and metrics TLS files must be set as a pair and load as an X.509 key pair; TLS minimum version must be TLS1.2 or TLS1.3; cipher suite names must be known; a metrics HTTPS address needs TLS files.
+
+**Reference:** pkg/apis/options/legacy_options.go; pkg/proxyhttp/server.go
+
+### `oauth2-proxy/session-cookie`
+
+**Severity:** error  
+**Title:** Minimal session cookies do not request refresh
+
+OAUTH2_PROXY_SESSION_COOKIE_MINIMAL cannot be combined with a non-zero OAUTH2_PROXY_COOKIE_REFRESH because refresh requires tokens in the session.
+
+**Reference:** pkg/validation/sessions.go validateSessionCookieMinimal
+
+### `oauth2-proxy/booleans`
+
+**Severity:** error  
+**Title:** Boolean options are valid
+
+Boolean environment values must parse with Go boolean syntax; otherwise oauth2-proxy fails to load its configuration.
+
+**Reference:** pkg/apis/options/load.go
+
+## openbao
+
+OpenBao server configuration (HCL, Vault-compatible). Verified against `ea93649 (2026-12-11)` (https://github.com/openbao/openbao).
+
+Reads an OpenBao HCL server configuration file using the same rules as Vault (OpenBao keeps the Vault-compatible server config format).
+
+### `openbao/listener`
+
+**Severity:** error  
+**Title:** Listener blocks have addresses and valid TLS settings
+
+At least one listener block is required; listener type must be tcp or unix, address is required, TLS cert/key files must be set together and load, and tls_min_version must be tls10, tls11, tls12 or tls13.
+
+**Reference:** internalshared/configutil/listener.go; helper/serverconfig/listener.go
+
+### `openbao/storage`
+
+**Severity:** error  
+**Title:** Exactly one storage block is configured
+
+Only one storage or backend block is permitted; the type label is required; file and raft storage require path.
+
+**Reference:** helper/serverconfig/config.go ParseStorage
+
+### `openbao/seal`
+
+**Severity:** error  
+**Title:** Seal blocks have unique non-empty names
+
+Every seal block needs a label and seal names must be unique.
+
+**Reference:** helper/serverconfig/config.go checkSealConfig
+
+### `openbao/urls`
+
+**Severity:** error  
+**Title:** API and cluster addresses are valid URLs
+
+api_addr and cluster_addr, when set, must be absolute http(s) URLs with a host.
+
+**Reference:** helper/serverconfig/config.go; Vault server configuration
+
+### `openbao/lease`
+
+**Severity:** error  
+**Title:** Lease TTL values are valid
+
+default_lease_ttl and max_lease_ttl must be valid durations, and max_lease_ttl cannot be shorter than default_lease_ttl.
+
+**Reference:** helper/serverconfig/config.go; Vault lease validation
+
+### `openbao/ui`
+
+**Severity:** error  
+**Title:** UI, mlock and clustering booleans are valid
+
+Boolean settings must be booleans; disable_mlock=true is reported as a security warning.
+
+**Reference:** helper/serverconfig/config.go; internalshared/configutil/listener.go
+
+## tetragon
+
+Cilium Tetragon Helm values (YAML). Verified against `66b6931 (2026-12-14)` (https://github.com/cilium/tetragon).
+
+Reads Tetragon Helm chart values YAML (the `tetragon` section). Rules mirror chart template fail conditions and daemon option validation.
+
+### `tetragon/export-log`
+
+**Severity:** error  
+**Title:** JSON export file settings are valid
+
+When exportFilename is set, exportFilePerm must be a valid octal mode (otherwise Tetragon falls back with a warning) and exportRateLimit must be an integer.
+
+**Reference:** cmd/tetragon/main.go export setup; pkg/fileutils RegularFilePerms; pkg/option/flags.go
+
+### `tetragon/process-cache`
+
+**Severity:** error  
+**Title:** Process cache GC interval is valid
+
+processCacheGCInterval must parse as a positive duration; Tetragon fails startup when process-cache-gc-interval is <= 0.
+
+**Reference:** pkg/option/flags.go ReadAndSetFlags
+
+### `tetragon/grpc-tls`
+
+**Severity:** error  
+**Title:** gRPC address and TLS settings are valid
+
+A gRPC address must be empty, unix://path or host:port. TLS enabled requires a TCP address and either auto provisioning or an existing Secret; TLS files must be a pair.
+
+**Reference:** install/kubernetes/tetragon/templates/tetragon_configmap.yaml; pkg/option/flags.go validateServerTLSConfig
+
+### `tetragon/ports`
+
+**Severity:** error  
+**Title:** Configured service ports are valid
+
+prometheus.port, healthGrpc.port, gops.port and pprof.port must be integers between 1 and 65535.
+
+**Reference:** install/kubernetes/tetragon/templates/tetragon_configmap.yaml; pkg/option/flags.go
+
+## trivy
+
+Trivy scanner configuration (YAML). Verified against `70629ab (2026-12-15)` (https://github.com/aquasecurity/trivy).
+
+Reads a Trivy YAML configuration file (`trivy.yaml`). Rules mirror flag parsing and option validation in `pkg/flag`.
+
+### `trivy/format`
+
+**Severity:** error  
+**Title:** Report format and report mode are supported
+
+format must be one of table, json, template, sarif, cyclonedx, spdx, spdx-json, github or cosign-vuln; report must be all or summary.
+
+**Reference:** pkg/flag/report_flags.go; pkg/types/report.go SupportedFormats
+
+### `trivy/severity`
+
+**Severity:** error  
+**Title:** Severity filter uses known severity names
+
+severity entries must be UNKNOWN, LOW, MEDIUM, HIGH or CRITICAL (comma-separated or a YAML list).
+
+**Reference:** pkg/flag/report_flags.go SeverityFlag
+
+### `trivy/scanners`
+
+**Severity:** error  
+**Title:** Scanner names are supported
+
+scan.scanners entries must be vuln, misconfig, secret or license (with the aliases vulnerability, misconf, misconfiguration and deprecated config accepted).
+
+**Reference:** pkg/flag/scan_flags.go ScannersFlag
+
+### `trivy/db`
+
+**Severity:** error  
+**Title:** Database flags are consistent
+
+download-only and java-download-only cannot be combined; download-only cannot be combined with skip-update; same for the Java database flags; repository entries must be non-empty.
+
+**Reference:** pkg/flag/db_flags.go ToOptions
+
+### `trivy/server`
+
+**Severity:** error  
+**Title:** Client/server settings are valid
+
+server.addr, when set, must be an HTTP or HTTPS URL; server.listen must be a host:port; token-header without token logs a warning.
+
+**Reference:** pkg/flag/remote_flags.go validateServerSchema
+
+### `trivy/scan-options`
+
+**Severity:** error  
+**Title:** Scan options are valid
+
+scan.detection-priority must be precise or comprehensive.
+
+**Reference:** pkg/flag/scan_flags.go DetectionPriority
+
+## vault
+
+HashiCorp Vault server configuration (HCL). Verified against `1dbd3f2 (2026-12-04)` (https://github.com/hashicorp/vault).
+
+Reads a HashiCorp Vault HCL server configuration file. Rules mirror listener/storage/config parsing and validation in the upstream server config helpers.
+
+### `vault/listener`
+
+**Severity:** error  
+**Title:** Listener blocks have addresses and valid TLS settings
+
+At least one listener block is required; listener type must be tcp or unix, address is required, TLS cert/key files must be set together and load, and tls_min_version must be tls10, tls11, tls12 or tls13.
+
+**Reference:** internalshared/configutil/listener.go; helper/serverconfig/listener.go
+
+### `vault/storage`
+
+**Severity:** error  
+**Title:** Exactly one storage block is configured
+
+Only one storage or backend block is permitted; the type label is required; file and raft storage require path.
+
+**Reference:** helper/serverconfig/config.go ParseStorage
+
+### `vault/seal`
+
+**Severity:** error  
+**Title:** Seal blocks have unique non-empty names
+
+Every seal block needs a label and seal names must be unique.
+
+**Reference:** helper/serverconfig/config.go checkSealConfig
+
+### `vault/urls`
+
+**Severity:** error  
+**Title:** API and cluster addresses are valid URLs
+
+api_addr and cluster_addr, when set, must be absolute http(s) URLs with a host.
+
+**Reference:** helper/serverconfig/config.go; Vault server configuration
+
+### `vault/lease`
+
+**Severity:** error  
+**Title:** Lease TTL values are valid
+
+default_lease_ttl and max_lease_ttl must be valid durations, and max_lease_ttl cannot be shorter than default_lease_ttl.
+
+**Reference:** helper/serverconfig/config.go; Vault lease validation
+
+### `vault/ui`
+
+**Severity:** error  
+**Title:** UI, mlock and clustering booleans are valid
+
+Boolean settings must be booleans; disable_mlock=true is reported as a security warning.
+
+**Reference:** helper/serverconfig/config.go; internalshared/configutil/listener.go
+
+## vaultwarden
+
+Vaultwarden Bitwarden-compatible server. Verified against `d181d2a (2026-12-13)` (https://github.com/dani-garcia/vaultwarden).
+
+Reads Vaultwarden environment variables from a dotenv file or the process environment. `KEY_FILE` secret variants are expanded and conflicts/unreadable files are reported; `KEY` and `KEY_FILE` together panic the product. Unparseable typed values are warnings because Vaultwarden ignores them and falls back to defaults.
+
+### `vaultwarden/domain`
+
+**Severity:** error  
+**Title:** DOMAIN is an http(s) URL
+
+Vaultwarden rejects a DOMAIN that does not start with http:// or https://; it trims trailing slashes automatically. An unset DOMAIN falls back to http://localhost, which is rarely intended for a deployment.
+
+**Reference:** src/config.rs validate_config DOMAIN
+
+### `vaultwarden/admin-token`
+
+**Severity:** error  
+**Title:** ADMIN_TOKEN has a valid shape
+
+An ADMIN_TOKEN starting with $argon2 must parse as an Argon2 PHC password hash. Plaintext tokens are accepted but the product warns they are insecure, and an empty token disables the admin page.
+
+**Reference:** src/config.rs validate_config ADMIN_TOKEN
+
+### `vaultwarden/database-url`
+
+**Severity:** error  
+**Title:** DATABASE_URL uses a recognized scheme
+
+The product accepts mysql:, mariadb:, postgresql:, postgres: and sqlite: URLs, or a legacy bare path to an existing SQLite file. An unknown URL scheme makes startup fail.
+
+**Reference:** src/config.rs validate_config; src/db/mod.rs DbConnType::from_url
+
+### `vaultwarden/database-pool`
+
+**Severity:** error  
+**Title:** Database pool settings are in range
+
+DATABASE_MIN_CONNS and DATABASE_MAX_CONNS must be between 1 and 256 with min <= max; DATABASE_TIMEOUT and DATABASE_IDLE_TIMEOUT must be at least 1 second.
+
+**Reference:** src/config.rs validate_config pool and timeout bounds
+
+### `vaultwarden/password-iterations`
+
+**Severity:** error  
+**Title:** PASSWORD_ITERATIONS is at least 100000
+
+Vaultwarden refuses to start when PASSWORD_ITERATIONS is below 100000.
+
+**Reference:** src/config.rs check_iterations
+
+### `vaultwarden/fill-assist-rules-url`
+
+**Severity:** error  
+**Title:** FILL_ASSIST_RULES_URL is a clean HTTPS URL
+
+The product requires an HTTPS URL with a host, no credentials, query, fragment or surrounding whitespace.
+
+**Reference:** src/config.rs validate_config FILL_ASSIST_RULES_URL
+
+### `vaultwarden/allowed-connect-src`
+
+**Severity:** error  
+**Title:** ALLOWED_CONNECT_SRC entries are HTTPS URLs
+
+Every whitespace-separated entry must start with https:// and parse as a URL.
+
+**Reference:** src/config.rs validate_config ALLOWED_CONNECT_SRC
+
+### `vaultwarden/signups-domains-whitelist`
+
+**Severity:** error  
+**Title:** SIGNUPS_DOMAINS_WHITELIST has no empty tokens
+
+A non-empty comma-separated domain whitelist cannot contain empty entries such as a trailing comma.
+
+**Reference:** src/config.rs validate_config SIGNUPS_DOMAINS_WHITELIST
+
+### `vaultwarden/passkey-login-extra-origins`
+
+**Severity:** error  
+**Title:** PASSKEY_LOGIN_EXTRA_ORIGINS entries are origins
+
+Each comma-separated extra origin must parse as a URL with no query or fragment and no path beyond '/'.
+
+**Reference:** src/config.rs validate_config PASSKEY_LOGIN_EXTRA_ORIGINS
+
+### `vaultwarden/org-creation-users`
+
+**Severity:** error  
+**Title:** ORG_CREATION_USERS contains e-mail addresses
+
+The value must be empty, all, none, or a comma-separated list where every entry contains '@'.
+
+**Reference:** src/config.rs validate_config ORG_CREATION_USERS
+
+### `vaultwarden/push-notifications`
+
+**Severity:** error  
+**Title:** Push notifications are completely configured
+
+When PUSH_ENABLED is true, installation id and key must be set, and both PUSH_RELAY_URI and PUSH_IDENTITY_URI must be valid https:// URLs.
+
+**Reference:** src/config.rs validate_config push notification checks
+
+### `vaultwarden/sso`
+
+**Severity:** error  
+**Title:** SSO has credentials and a usable authority
+
+When SSO_ENABLED is true, SSO_CLIENT_ID, SSO_CLIENT_SECRET and SSO_AUTHORITY must be set, and the authority must be an absolute http(s) URL with a host and no query or fragment.
+
+**Reference:** src/config.rs validate_config SSO checks
+
+### `vaultwarden/mfa-providers`
+
+**Severity:** error  
+**Title:** Duo and Yubico settings are complete
+
+All three Duo values are needed when any is set; Yubico needs both client id and secret key, and YUBICO_SERVER must start with https://.
+
+**Reference:** src/config.rs validate_config Duo and Yubico checks
+
+### `vaultwarden/smtp`
+
+**Severity:** error  
+**Title:** SMTP and email 2FA settings are consistent
+
+SMTP_SECURITY must be off, starttls or force_tls. Without USE_SENDMAIL, SMTP_HOST and SMTP_FROM are set together and SMTP_USERNAME/SMTP_PASSWORD as a pair. SMTP_FROM must be a valid address when mail is configured, EMAIL_TOKEN_SIZE must be at least 6, and email 2FA flags need a mail transport.
+
+**Reference:** src/config.rs validate_config SMTP and email 2FA checks
+
+### `vaultwarden/icon-service`
+
+**Severity:** error  
+**Title:** Icon service and redirect code are supported
+
+ICON_SERVICE must be internal, bitwarden, duckduckgo, google, or a custom http URL containing exactly one {}; ICON_REDIRECT_CODE must be 301, 302, 307 or 308.
+
+**Reference:** src/config.rs validate_config icon service and redirect code
+
+### `vaultwarden/rate-limits`
+
+**Severity:** error  
+**Title:** Rate limits and timeouts are in range
+
+Rate-limit seconds/bursts and INVITATION_EXPIRATION_HOURS must be at least 1; TWO_FACTOR_REMEMBER_DAYS must be between 1 and 90.
+
+**Reference:** src/config.rs validate_config rate limits and timeouts
+
+### `vaultwarden/trusted-proxies`
+
+**Severity:** error  
+**Title:** Trusted proxy entries are IPs or CIDRs
+
+Unless IP_HEADER_TRUSTED_PROXIES is all or local, each entry must be an IP address or CIDR range. 'all' is accepted by the product but lets any client set the trusted IP header.
+
+**Reference:** src/config.rs validate_config
+
+### `vaultwarden/env-file`
+
+**Severity:** error  
+**Title:** Secret file variables are usable and unambiguous
+
+Vaultwarden reads KEY_FILE when KEY is unset and trims the file content; setting both KEY and KEY_FILE panics, and an unreadable KEY_FILE panics at startup.
+
+**Reference:** src/util.rs get_env_str_value
+
+### `vaultwarden/sendmail`
+
+**Severity:** error  
+**Title:** Sendmail command is executable
+
+When USE_SENDMAIL is true, SENDMAIL_COMMAND (or sendmail in PATH) must be found, be a file rather than a directory, and be executable on Unix.
+
+**Reference:** src/config.rs validate_config sendmail check
+
+### `vaultwarden/feature-flags`
+
+**Severity:** warning  
+**Title:** Experimental client feature flags are known
+
+EXPERIMENTAL_CLIENT_FEATURE_FLAGS entries must be in the product's SUPPORTED_FEATURE_FLAGS list; unknown flags are reported as a warning at startup.
+
+**Reference:** src/config.rs SUPPORTED_FEATURE_FLAGS
+

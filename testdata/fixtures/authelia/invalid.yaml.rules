@@ -1,0 +1,6 @@
+authelia/access-control
+authelia/authentication-backend
+authelia/session
+authelia/storage
+authelia/notifier
+authelia/tls

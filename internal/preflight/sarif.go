@@ -1,6 +1,10 @@
 package preflight
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"os"
+	"path/filepath"
 	"strings"
 )
 
@@ -31,6 +35,7 @@ type sarifRule struct {
 	Name                 string              `json:"name,omitempty"`
 	ShortDescription     sarifMessage        `json:"shortDescription"`
 	FullDescription      *sarifMessage       `json:"fullDescription,omitempty"`
+	HelpURI              string              `json:"helpUri,omitempty"`
 	DefaultConfiguration *sarifConfiguration `json:"defaultConfiguration,omitempty"`
 }
 
@@ -43,10 +48,11 @@ type sarifMessage struct {
 }
 
 type sarifResult struct {
-	RuleID    string          `json:"ruleId"`
-	Level     string          `json:"level"`
-	Message   sarifMessage    `json:"message"`
-	Locations []sarifLocation `json:"locations,omitempty"`
+	RuleID              string            `json:"ruleId"`
+	Level               string            `json:"level"`
+	Message             sarifMessage      `json:"message"`
+	Locations           []sarifLocation   `json:"locations,omitempty"`
+	PartialFingerprints map[string]string `json:"partialFingerprints,omitempty"`
 }
 
 type sarifLocation struct {
@@ -79,6 +85,11 @@ func sarifLevel(s Severity) string {
 	}
 }
 
+// RuleHelpURI is the documentation link for a rule ID.
+func RuleHelpURI(ruleID string) string {
+	return "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#" + strings.ToLower(strings.ReplaceAll(ruleID, "/", ""))
+}
+
 // SARIF builds a SARIF 2.1.0 log for the report. rules is the adapter's full
 // rule catalog, so consumers can render rule help even for rules that did not
 // fire on this run.
@@ -91,6 +102,7 @@ func SARIF(rules []Rule, report Report) sarifLog {
 			Name:                 r.Title,
 			ShortDescription:     sarifMessage{Text: r.Title},
 			FullDescription:      &desc,
+			HelpURI:              RuleHelpURI(r.ID),
 			DefaultConfiguration: &sarifConfiguration{Level: sarifLevel(r.DefaultSeverity)},
 		})
 	}
@@ -104,11 +116,14 @@ func SARIF(rules []Rule, report Report) sarifLog {
 			RuleID:  f.RuleID,
 			Level:   sarifLevel(f.Severity),
 			Message: sarifMessage{Text: text},
+			PartialFingerprints: map[string]string{
+				"preflight/v1": sarifFingerprint(f),
+			},
 		}
 		if f.File != "" {
 			loc := sarifLocation{
 				PhysicalLocation: sarifPhysicalLocation{
-					ArtifactLocation: sarifArtifactLocation{URI: strings.ReplaceAll(f.File, `\`, "/")},
+					ArtifactLocation: sarifArtifactLocation{URI: sarifURI(f.File)},
 				},
 			}
 			if f.Line > 0 {
@@ -130,4 +145,26 @@ func SARIF(rules []Rule, report Report) sarifLog {
 			Results: results,
 		}},
 	}
+}
+
+func sarifFingerprint(f Finding) string {
+	h := sha256.New()
+	_, _ = h.Write([]byte(f.RuleID))
+	_, _ = h.Write([]byte{0})
+	_, _ = h.Write([]byte(filepath.ToSlash(f.File)))
+	_, _ = h.Write([]byte{0})
+	_, _ = h.Write([]byte(f.Message))
+	return hex.EncodeToString(h.Sum(nil))[:32]
+}
+
+func sarifURI(file string) string {
+	file = filepath.Clean(file)
+	if filepath.IsAbs(file) {
+		if wd, err := os.Getwd(); err == nil {
+			if rel, err := filepath.Rel(wd, file); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+				file = rel
+			}
+		}
+	}
+	return strings.ReplaceAll(filepath.ToSlash(file), " ", "%20")
 }

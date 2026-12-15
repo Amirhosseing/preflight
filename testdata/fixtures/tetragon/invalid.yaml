@@ -1,0 +1,17 @@
+tetragon:
+  exportFilename: tetragon.log
+  exportFilePerm: "bad"
+  processCacheGCInterval: 0s
+  prometheus:
+    enabled: true
+    port: 70000
+  grpc:
+    enabled: true
+    address: "unix:///var/run/tetragon/tetragon.sock"
+    tls:
+      enabled: true
+      auto:
+        enabled: true
+  healthGrpc:
+    enabled: true
+    port: 6789

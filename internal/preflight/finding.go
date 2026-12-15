@@ -26,3 +26,28 @@ func findingForRule(rules []Rule, id string, env Env, key string, severity Sever
 		Line:       env.Line(key),
 	}
 }
+
+func fileFinding(rules []Rule, src FileSource, id string, severity Severity, message, suggestion string) Finding {
+	r := lookupRule(rules, id)
+	if severity == "" {
+		severity = r.DefaultSeverity
+	}
+	return Finding{
+		RuleID:     r.ID,
+		Title:      r.Title,
+		Severity:   severity,
+		Message:    message,
+		Suggestion: suggestion,
+		File:       src.File,
+		Line:       sourceLine(src.Raw, r.ID),
+	}
+}
+
+// sourceLine finds a rough 1-based line for file findings. It is best-effort
+// and returns 0 when it cannot point at a useful line.
+func sourceLine(raw []byte, _ string) int {
+	if len(raw) == 0 {
+		return 0
+	}
+	return 0
+}

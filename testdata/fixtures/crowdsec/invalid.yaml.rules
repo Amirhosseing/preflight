@@ -1,0 +1,5 @@
+crowdsec/unknown-fields
+crowdsec/logging
+crowdsec/database
+crowdsec/api-server
+crowdsec/metrics

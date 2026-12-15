@@ -1,0 +1,17 @@
+engine:
+  kind: modern_ebpf
+priority: debug
+rule_matching: first
+webserver:
+  enabled: false
+  listen_address: 0.0.0.0
+  listen_port: 8765
+reload_control:
+  enabled: false
+syscall_event_drops:
+  threshold: 0.1
+  actions:
+    - log
+    - alert
+syscall_event_timeouts:
+  max_consecutives: 1000

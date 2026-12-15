@@ -5,13 +5,21 @@ import "testing"
 func TestAdaptersRegistered(t *testing.T) {
 	t.Parallel()
 	names := AdapterNames()
-	if len(names) != 3 {
-		t.Fatalf("adapter names = %v, want three", names)
+	if len(names) != 11 {
+		t.Fatalf("adapter names = %v, want eleven", names)
 	}
 	want := map[string]int{
-		"goiabada":     10,
-		"vaultwarden":  17,
+		"goiabada":     14,
+		"vaultwarden":  20,
 		"oauth2-proxy": 12,
+		"keycloak":     9,
+		"authelia":     7,
+		"vault":        6,
+		"openbao":      6,
+		"tetragon":     4,
+		"falco":        6,
+		"trivy":        6,
+		"crowdsec":     5,
 	}
 	for name, count := range want {
 		rules, err := Rules(name)
@@ -20,6 +28,14 @@ func TestAdaptersRegistered(t *testing.T) {
 		}
 		if len(rules) != count {
 			t.Fatalf("Rules(%q) has %d rules, want %d", name, len(rules), count)
+		}
+		for _, rule := range rules {
+			if rule.ID == "" || rule.Title == "" || rule.Description == "" || rule.Reference == "" {
+				t.Fatalf("rule %+v is missing metadata", rule)
+			}
+			if RuleHelpURI(rule.ID) == "" {
+				t.Fatalf("rule %s has no docs URL", rule.ID)
+			}
 		}
 	}
 	if _, err := Rules("nope"); err == nil {

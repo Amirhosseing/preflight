@@ -1,0 +1,6 @@
+trivy/format
+trivy/severity
+trivy/scanners
+trivy/db
+trivy/server
+trivy/scan-options

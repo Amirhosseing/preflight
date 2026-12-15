@@ -1,0 +1,12 @@
+- id: preflight
+  name: preflight
+  description: Validate self-hosted security stack configuration before commit
+  entry: preflight
+  language: golang
+  pass_filenames: false
+  args:
+    - check
+    - -path
+    - .
+    - -fail-on
+    - error

@@ -2,13 +2,17 @@ package preflight
 
 import (
 	"crypto/tls"
+	"crypto/x509"
 	"encoding/hex"
 	"fmt"
+	"net"
 	"net/mail"
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"time"
 	"unicode/utf16"
 	"unicode/utf8"
 )
@@ -36,6 +40,20 @@ const (
 	envDBTLSCAFile         = "GOIABADA_DB_TLS_CA_FILE"
 	envDBTLSClientCert     = "GOIABADA_DB_TLS_CLIENT_CERT_FILE"
 	envDBTLSClientKey      = "GOIABADA_DB_TLS_CLIENT_KEY_FILE"
+	envDBTLSServerName     = "GOIABADA_DB_TLS_SERVER_NAME"
+	envAuthTLSCert         = envTLSCertFile
+	envConsoleTLSCert      = "GOIABADA_ADMINCONSOLE_CERTFILE"
+	envConsoleTLSKey       = "GOIABADA_ADMINCONSOLE_KEYFILE"
+	envConsoleInternalCA   = "GOIABADA_ADMINCONSOLE_INTERNAL_CA_FILE"
+	envDBType              = "GOIABADA_DB_TYPE"
+	envDBPort              = "GOIABADA_DB_PORT"
+	envDBMaxOpenConns      = "GOIABADA_DB_MAX_OPEN_CONNS"
+	envDBMaxIdleConns      = "GOIABADA_DB_MAX_IDLE_CONNS"
+	envDBConnMaxLifetime   = "GOIABADA_DB_CONN_MAX_LIFETIME"
+	envDBConnMaxIdleTime   = "GOIABADA_DB_CONN_MAX_IDLE_TIME"
+	envDBTLSMode           = "GOIABADA_DB_TLS_MODE"
+	envAuthTrustedProxies  = "GOIABADA_AUTHSERVER_TRUSTED_PROXIES"
+	envConsoleTrustedProx  = "GOIABADA_ADMINCONSOLE_TRUSTED_PROXIES"
 )
 
 const (
@@ -47,16 +65,20 @@ const (
 )
 
 var goiabadaRules = []Rule{
-	{ID: "goiabada/admin-console-secret", Title: "Admin console client secret meets the client secret rule", Description: "The secret must be 60 to 255 characters, each an ASCII letter, digit, '-', '_' or '.', as the auth server's Admin API and recovery action require.", DefaultSeverity: SeverityError},
-	{ID: "goiabada/weak-client-secret", Title: "Admin console client secret is not a placeholder or low-variety value", Description: "A secret that passes the 60-character format rule can still be guessable when it repeats one character or contains a placeholder word. Use a randomly generated secret.", DefaultSeverity: SeverityWarning},
-	{ID: "goiabada/admin-password", Title: "First administrator password is usable", Description: "The first start refuses a password shorter than 15 characters, longer than bcrypt's 72 bytes, or the published 'changeme'.", DefaultSeverity: SeverityError},
-	{ID: "goiabada/session-keys", Title: "Session keys are present and well formed", Description: "Each server's current pair is required: a 64-byte authentication key and a 32-byte encryption key, hex-encoded. A previous pair is both present or both absent.", DefaultSeverity: SeverityError},
-	{ID: "goiabada/aes-key", Title: "Data encryption key is a 32-byte hex key", Description: "The auth server encrypts stored secrets with GOIABADA_AES_ENCRYPTION_KEY, a 32-byte hex value; the previous key, when set, must be one too.", DefaultSeverity: SeverityError},
-	{ID: "goiabada/tls-pair", Title: "TLS certificate and key are a pair that loads", Description: "GOIABADA_AUTHSERVER_CERTFILE and GOIABADA_AUTHSERVER_KEYFILE are both set or both empty, the files exist, and they form a loadable pair.", DefaultSeverity: SeverityError},
-	{ID: "goiabada/base-url", Title: "Configured base URLs are valid", Description: "A base URL is an absolute http or https URL with a host, no user info, query, fragment or trailing slash.", DefaultSeverity: SeverityError},
-	{ID: "goiabada/issuer-length", Title: "Issuer (auth server base URL) fits the settings column", Description: "The first start seeds the auth server base URL as the issuer, which allows at most 60 UTF-16 code units.", DefaultSeverity: SeverityWarning},
-	{ID: "goiabada/admin-email", Title: "First administrator email is a single address", Description: "GOIABADA_ADMIN_EMAIL, when set, must be one bare email address; it is seeded with the first administrator.", DefaultSeverity: SeverityError},
-	{ID: "goiabada/db-tls", Title: "Database TLS files are consistent", Description: "A client certificate without its key, a key without its certificate, or a missing CA file is a configuration error the database driver refuses.", DefaultSeverity: SeverityWarning},
+	{ID: "goiabada/admin-console-secret", Title: "Admin console client secret meets the client secret rule", Description: "The secret must be 60 to 255 characters, each an ASCII letter, digit, '-', '_' or '.', as the auth server's Admin API and recovery action require.", DefaultSeverity: SeverityError, Reference: "adminconsole/internal/config; authserver client secret validation"},
+	{ID: "goiabada/weak-client-secret", Title: "Admin console client secret is not a placeholder or low-variety value", Description: "A secret that passes the 60-character format rule can still be guessable when it repeats one character or contains a placeholder word. Use a randomly generated secret.", DefaultSeverity: SeverityWarning, Reference: "security hardening layered on admin-console-secret"},
+	{ID: "goiabada/admin-password", Title: "First administrator password is usable", Description: "The first start refuses a password shorter than 15 characters, longer than bcrypt's 72 bytes, or the published 'changeme'.", DefaultSeverity: SeverityError, Reference: "authserver cmd/goiabada-authserver seed admin validation"},
+	{ID: "goiabada/session-keys", Title: "Session keys are present and well formed", Description: "Each server's current pair is required: a 64-byte authentication key and a 32-byte encryption key, hex-encoded. A previous pair is both present or both absent.", DefaultSeverity: SeverityError, Reference: "authserver and adminconsole session key validation"},
+	{ID: "goiabada/aes-key", Title: "Data encryption key is a 32-byte hex key", Description: "The auth server encrypts stored secrets with GOIABADA_AES_ENCRYPTION_KEY, a 32-byte hex value; the previous key, when set, must be one too.", DefaultSeverity: SeverityError, Reference: "authserver cmd/goiabada-authserver AES key validation"},
+	{ID: "goiabada/tls-pair", Title: "TLS certificate and key are a pair that loads", Description: "GOIABADA_AUTHSERVER_CERTFILE and GOIABADA_AUTHSERVER_KEYFILE are both set or both empty, the files exist, and they form a loadable pair.", DefaultSeverity: SeverityError, Reference: "adminconsole and authserver internal/config TLS file loading"},
+	{ID: "goiabada/base-url", Title: "Configured base URLs are valid", Description: "A base URL is an absolute http or https URL with a host, no user info, query, fragment or trailing slash.", DefaultSeverity: SeverityError, Reference: "core/baseurl; adminconsole and authserver config.go checkBaseURL"},
+	{ID: "goiabada/issuer-length", Title: "Issuer (auth server base URL) fits the settings column", Description: "The first start seeds the auth server base URL as the issuer, which allows at most 60 UTF-16 code units.", DefaultSeverity: SeverityWarning, Reference: "authserver issuer settings storage limit"},
+	{ID: "goiabada/admin-email", Title: "First administrator email is a single address", Description: "GOIABADA_ADMIN_EMAIL, when set, must be one bare email address; it is seeded with the first administrator.", DefaultSeverity: SeverityError, Reference: "authserver internal/config AdminEmail"},
+	{ID: "goiabada/db-tls", Title: "Database TLS files are consistent", Description: "A client certificate without its key, a key without its certificate, or a missing CA file is a configuration error the database driver refuses.", DefaultSeverity: SeverityWarning, Reference: "authserver internal/config checkDatabaseTLS file checks"},
+	{ID: "goiabada/database", Title: "Database type, pool, TLS mode and driver options are valid", Description: "DB_TYPE is sqlite, mysql, postgres or mssql; DB_PORT is a valid TCP port; pool bounds and durations are non-negative and idle <= open; DB_TLS_MODE is one of the five known modes; PostgreSQL refuses libpq PGSSL* variables.", DefaultSeverity: SeverityError, Reference: "authserver internal/config DatabaseConfig, checkDatabaseFlags, checkDatabaseTLS"},
+	{ID: "goiabada/booleans", Title: "Boolean environment variables parse as booleans", Description: "Boolean settings are parsed with strconv.ParseBool by both binaries; a malformed boolean makes configuration loading fail.", DefaultSeverity: SeverityError, Reference: "adminconsole and authserver internal/config getEnvAsBool"},
+	{ID: "goiabada/trusted-proxies", Title: "Trusted proxy entries are IPs or CIDRs", Description: "Both binaries parse the trusted proxy list at startup regardless of TRUST_PROXY_HEADERS; every non-empty entry must be an IP address or CIDR range.", DefaultSeverity: SeverityError, Reference: "core/httpmw/middleware_realip.go ParseTrustedProxies"},
+	{ID: "goiabada/internal-ca", Title: "Admin console internal CA file is readable and holds certificates", Description: "GOIABADA_ADMINCONSOLE_INTERNAL_CA_FILE, when set, is read at startup and must be readable and contain at least one PEM certificate.", DefaultSeverity: SeverityError, Reference: "adminconsole internal/config config.go readInternalRoots"},
 }
 
 // GoiabadaRules returns the adapter's rule catalog.
@@ -77,6 +99,10 @@ func CheckGoiabada(env Env) []Finding {
 	findings = append(findings, checkBaseURLs(env)...)
 	findings = append(findings, checkAdminEmail(env)...)
 	findings = append(findings, checkDBTLS(env)...)
+	findings = append(findings, checkGoiabadaDatabase(env)...)
+	findings = append(findings, checkGoiabadaBooleans(env)...)
+	findings = append(findings, checkGoiabadaTrustedProxies(env)...)
+	findings = append(findings, checkGoiabadaInternalCA(env)...)
 	return findings
 }
 
@@ -245,35 +271,46 @@ func resolvePath(env Env, path string) string {
 }
 
 func checkTLSPair(env Env) []Finding {
-	cert, certOK := env.Lookup(envTLSCertFile)
-	key, keyOK := env.Lookup(envTLSKeyFile)
-	certSet, keySet := certOK && cert != "", keyOK && key != ""
-	if !certSet && !keySet {
-		return nil
+	var findings []Finding
+	for _, service := range []struct {
+		name, certKey, keyKey string
+	}{
+		{"auth server", envAuthTLSCert, envTLSKeyFile},
+		{"admin console", envConsoleTLSCert, envConsoleTLSKey},
+	} {
+		cert, certOK := env.Lookup(service.certKey)
+		key, keyOK := env.Lookup(service.keyKey)
+		certSet, keySet := certOK && cert != "", keyOK && key != ""
+		if !certSet && !keySet {
+			continue
+		}
+		if certSet != keySet {
+			findings = append(findings, newFinding("goiabada/tls-pair", env, service.certKey, SeverityError,
+				fmt.Sprintf("only one of the %s TLS certificate and key is set; set both or neither", service.name),
+				fmt.Sprintf("set both %s and %s, or remove both", service.certKey, service.keyKey)))
+			continue
+		}
+		certPath := resolvePath(env, cert)
+		keyPath := resolvePath(env, key)
+		if _, err := os.Stat(certPath); err != nil {
+			findings = append(findings, newFinding("goiabada/tls-pair", env, service.certKey, SeverityError,
+				"the configured TLS certificate file does not exist: "+certPath,
+				"point "+service.certKey+" at the certificate file"))
+			continue
+		}
+		if _, err := os.Stat(keyPath); err != nil {
+			findings = append(findings, newFinding("goiabada/tls-pair", env, service.keyKey, SeverityError,
+				"the configured TLS key file does not exist: "+keyPath,
+				"point "+service.keyKey+" at the key file"))
+			continue
+		}
+		if _, err := tls.LoadX509KeyPair(certPath, keyPath); err != nil {
+			findings = append(findings, newFinding("goiabada/tls-pair", env, service.certKey, SeverityError,
+				"the TLS certificate and key do not form a loadable pair: "+err.Error(),
+				"replace the certificate/key pair with a matching one"))
+		}
 	}
-	if certSet != keySet {
-		return []Finding{newFinding("goiabada/tls-pair", env, envTLSCertFile, SeverityError,
-			"only one of the auth server TLS certificate and key is set; set both or neither",
-			"set both GOIABADA_AUTHSERVER_CERTFILE and GOIABADA_AUTHSERVER_KEYFILE, or remove both")}
-	}
-	certPath := resolvePath(env, cert)
-	keyPath := resolvePath(env, key)
-	if _, err := os.Stat(certPath); err != nil {
-		return []Finding{newFinding("goiabada/tls-pair", env, envTLSCertFile, SeverityError,
-			"the configured TLS certificate file does not exist: "+certPath,
-			"point GOIABADA_AUTHSERVER_CERTFILE at the certificate file")}
-	}
-	if _, err := os.Stat(keyPath); err != nil {
-		return []Finding{newFinding("goiabada/tls-pair", env, envTLSKeyFile, SeverityError,
-			"the configured TLS key file does not exist: "+keyPath,
-			"point GOIABADA_AUTHSERVER_KEYFILE at the key file")}
-	}
-	if _, err := tls.LoadX509KeyPair(certPath, keyPath); err != nil {
-		return []Finding{newFinding("goiabada/tls-pair", env, envTLSCertFile, SeverityError,
-			"the TLS certificate and key do not form a loadable pair: "+err.Error(),
-			"replace the certificate/key pair with a matching one")}
-	}
-	return nil
+	return findings
 }
 
 func checkBaseURLs(env Env) []Finding {
@@ -386,6 +423,208 @@ func checkDBTLS(env Env) []Finding {
 			findings = append(findings, newFinding("goiabada/db-tls", env, spec.key, SeverityWarning,
 				spec.label+" does not exist: "+resolvePath(env, raw),
 				"point "+spec.key+" at an existing file, or remove it"))
+		}
+	}
+	return findings
+}
+
+var goiabadaBoolKeys = []string{
+	"GOIABADA_ADMINCONSOLE_TRUST_PROXY_HEADERS",
+	"GOIABADA_ADMINCONSOLE_LOG_HTTP_REQUESTS",
+	"GOIABADA_ADMINCONSOLE_METRICS_ENABLED",
+	"GOIABADA_ADMINCONSOLE_RELEASE_CHECK_ENABLED",
+	"GOIABADA_AUTHSERVER_TRUST_PROXY_HEADERS",
+	"GOIABADA_AUTHSERVER_LOG_HTTP_REQUESTS",
+	"GOIABADA_AUTHSERVER_LOG_SQL",
+	"GOIABADA_AUTHSERVER_DEBUG_API_REQUESTS",
+	"GOIABADA_AUTHSERVER_RATELIMITER_ENABLED",
+	"GOIABADA_AUTHSERVER_BRAND_SAFE_MODE",
+	"GOIABADA_AUTHSERVER_METRICS_ENABLED",
+	"GOIABADA_DB_CREATE",
+}
+
+func checkGoiabadaBooleans(env Env) []Finding {
+	var findings []Finding
+	for _, key := range goiabadaBoolKeys {
+		raw, ok := env.Lookup(key)
+		if !ok {
+			continue
+		}
+		raw = strings.TrimSpace(raw)
+		if raw == "" {
+			continue
+		}
+		if _, err := strconv.ParseBool(raw); err != nil {
+			findings = append(findings, newFinding("goiabada/booleans", env, key, SeverityError,
+				fmt.Sprintf("%s value %q is not a boolean (true or false)", key, raw),
+				"use true or false"))
+		}
+	}
+	return findings
+}
+
+func checkGoiabadaTrustedProxies(env Env) []Finding {
+	var findings []Finding
+	for _, key := range []string{envAuthTrustedProxies, envConsoleTrustedProx} {
+		raw, ok := env.Lookup(key)
+		if !ok || strings.TrimSpace(raw) == "" {
+			continue
+		}
+		for _, entry := range strings.Split(raw, ",") {
+			entry = strings.TrimSpace(entry)
+			if entry == "" {
+				continue
+			}
+			if net.ParseIP(entry) != nil {
+				continue
+			}
+			if _, _, err := net.ParseCIDR(entry); err == nil {
+				continue
+			}
+			findings = append(findings, newFinding("goiabada/trusted-proxies", env, key, SeverityError,
+				fmt.Sprintf("%s contains %q, which is neither an IP address nor a CIDR range", key, entry),
+				"use comma-separated IP addresses or CIDR ranges"))
+		}
+	}
+	return findings
+}
+
+func checkGoiabadaInternalCA(env Env) []Finding {
+	raw, ok := env.Lookup(envConsoleInternalCA)
+	if !ok || strings.TrimSpace(raw) == "" {
+		return nil
+	}
+	path := resolvePath(env, strings.TrimSpace(raw))
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return []Finding{newFinding("goiabada/internal-ca", env, envConsoleInternalCA, SeverityError,
+			fmt.Sprintf("%s %q cannot be read", envConsoleInternalCA, raw),
+			"point it at a readable PEM certificate bundle")}
+	}
+	roots, err := x509.SystemCertPool()
+	if err != nil {
+		return []Finding{newFinding("goiabada/internal-ca", env, envConsoleInternalCA, SeverityError,
+			"the system certificate pool cannot be loaded while reading "+envConsoleInternalCA,
+			"fix the system trust store or unset "+envConsoleInternalCA)}
+	}
+	if !roots.AppendCertsFromPEM(data) {
+		return []Finding{newFinding("goiabada/internal-ca", env, envConsoleInternalCA, SeverityError,
+			fmt.Sprintf("%s %q holds no PEM certificate", envConsoleInternalCA, raw),
+			"point it at a PEM file containing at least one certificate")}
+	}
+	return nil
+}
+
+var goiabadaTLSModes = map[string]bool{
+	"": true, "disable": true, "prefer": true, "require": true,
+	"verify-ca": true, "verify-full": true,
+}
+
+func checkGoiabadaDatabase(env Env) []Finding {
+	var findings []Finding
+	dbType := strings.TrimSpace(env.Value(envDBType))
+	if dbType == "" {
+		dbType = "sqlite"
+	} else {
+		switch dbType {
+		case "sqlite", "mysql", "postgres", "mssql":
+		default:
+			findings = append(findings, newFinding("goiabada/database", env, envDBType, SeverityError,
+				fmt.Sprintf("%s value %q is not supported", envDBType, dbType),
+				"use sqlite, mysql, postgres or mssql"))
+		}
+	}
+	if raw, ok := env.Lookup(envDBPort); ok && strings.TrimSpace(raw) != "" {
+		port, err := strconv.Atoi(strings.TrimSpace(raw))
+		if err != nil || port < 1 || port > 65535 {
+			findings = append(findings, newFinding("goiabada/database", env, envDBPort, SeverityError,
+				fmt.Sprintf("%s value %q is not a valid TCP port", envDBPort, raw),
+				"use an integer between 1 and 65535"))
+		}
+	}
+	maxOpen := 20
+	if raw, ok := env.Lookup(envDBMaxOpenConns); ok && strings.TrimSpace(raw) != "" {
+		value, err := strconv.Atoi(strings.TrimSpace(raw))
+		if err != nil || value < 1 {
+			findings = append(findings, newFinding("goiabada/database", env, envDBMaxOpenConns, SeverityError,
+				fmt.Sprintf("%s value %q must be an integer of at least 1", envDBMaxOpenConns, raw),
+				"set at least 1"))
+		} else {
+			maxOpen = value
+		}
+	}
+	if raw, ok := env.Lookup(envDBMaxIdleConns); ok && strings.TrimSpace(raw) != "" {
+		value, err := strconv.Atoi(strings.TrimSpace(raw))
+		if err != nil || value < 0 {
+			findings = append(findings, newFinding("goiabada/database", env, envDBMaxIdleConns, SeverityError,
+				fmt.Sprintf("%s value %q must be an integer of at least 0", envDBMaxIdleConns, raw),
+				"set at least 0"))
+		} else if value > maxOpen {
+			findings = append(findings, newFinding("goiabada/database", env, envDBMaxIdleConns, SeverityError,
+				fmt.Sprintf("%s value %d is greater than %s (%d)", envDBMaxIdleConns, value, envDBMaxOpenConns, maxOpen),
+				"lower max idle connections to at most max open connections"))
+		}
+	}
+	for _, key := range []string{envDBConnMaxLifetime, envDBConnMaxIdleTime} {
+		if raw, ok := env.Lookup(key); ok && strings.TrimSpace(raw) != "" {
+			d, err := time.ParseDuration(strings.TrimSpace(raw))
+			if err != nil || d < 0 {
+				findings = append(findings, newFinding("goiabada/database", env, key, SeverityError,
+					fmt.Sprintf("%s value %q is not a valid non-negative duration", key, raw),
+					"use a Go duration such as 30m, or 0 for no limit"))
+			}
+		}
+	}
+	tlsMode := strings.TrimSpace(env.Value(envDBTLSMode))
+	if !goiabadaTLSModes[tlsMode] {
+		findings = append(findings, newFinding("goiabada/database", env, envDBTLSMode, SeverityError,
+			fmt.Sprintf("%s value %q is not a known TLS mode", envDBTLSMode, tlsMode),
+			"use disable, prefer, require, verify-ca or verify-full"))
+	}
+	effectiveMode := tlsMode
+	if effectiveMode == "" {
+		effectiveMode = "prefer"
+	}
+	if serverName, ok := env.Lookup(envDBTLSServerName); ok && strings.TrimSpace(serverName) != "" && effectiveMode != "verify-full" {
+		findings = append(findings, newFinding("goiabada/database", env, envDBTLSServerName, SeverityError,
+			fmt.Sprintf("%s is set but the effective TLS mode %q does not verify the certificate host name", envDBTLSServerName, effectiveMode),
+			"use GOIABADA_DB_TLS_MODE=verify-full, or remove the server name override"))
+	}
+	if dbType == "postgres" {
+		for _, key := range []string{"PGSSLMODE", "PGSSLROOTCERT", "PGSSLCERT", "PGSSLKEY", "PGSSLPASSWORD", "PGSSLSNI", "PGSSLNEGOTIATION"} {
+			if value, ok := env.Lookup(key); ok && strings.TrimSpace(value) != "" {
+				findings = append(findings, newFinding("goiabada/database", env, key, SeverityError,
+					key+" is set but the PostgreSQL connection only reads Goiabada's GOIABADA_DB_TLS_* settings",
+					"unset "+key+" and use GOIABADA_DB_TLS_MODE and GOIABADA_DB_TLS_CA_FILE"))
+			}
+		}
+	}
+	if ca, ok := env.Lookup(envDBTLSCAFile); ok && strings.TrimSpace(ca) != "" && dbType != "sqlite" && goiabadaTLSModes[tlsMode] {
+		if effectiveMode != "verify-ca" && effectiveMode != "verify-full" {
+			findings = append(findings, newFinding("goiabada/database", env, envDBTLSCAFile, SeverityError,
+				fmt.Sprintf("%s is set while the effective TLS mode %q checks no certificate", envDBTLSCAFile, effectiveMode),
+				"use GOIABADA_DB_TLS_MODE=verify-ca or verify-full, or remove the CA file"))
+		} else {
+			path := resolvePath(env, strings.TrimSpace(ca))
+			data, err := os.ReadFile(path)
+			if err != nil {
+				findings = append(findings, newFinding("goiabada/database", env, envDBTLSCAFile, SeverityError,
+					fmt.Sprintf("%s %q cannot be read", envDBTLSCAFile, ca),
+					"point it at a readable PEM CA file"))
+			} else if roots := x509.NewCertPool(); !roots.AppendCertsFromPEM(data) {
+				findings = append(findings, newFinding("goiabada/database", env, envDBTLSCAFile, SeverityError,
+					fmt.Sprintf("%s %q holds no PEM certificate", envDBTLSCAFile, ca),
+					"point it at a PEM file containing at least one CA certificate"))
+			}
+		}
+	}
+	if dbType == "mssql" {
+		for _, key := range []string{envDBTLSClientCert, envDBTLSClientKey} {
+			if value, ok := env.Lookup(key); ok && strings.TrimSpace(value) != "" {
+				findings = append(findings, newFinding("goiabada/database", env, key, SeverityError,
+					key+" is set but the mssql driver takes no client certificate",
+					"remove the client certificate settings for mssql"))
+			}
 		}
 	}
 	return findings

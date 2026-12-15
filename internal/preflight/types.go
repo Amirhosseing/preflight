@@ -28,12 +28,32 @@ type Finding struct {
 
 // Rule describes a check for the report and SARIF output.
 type Rule struct {
-	ID          string
-	Title       string
-	Description string
+	ID          string `json:"id"`
+	Title       string `json:"title"`
+	Description string `json:"description"`
 	// DefaultSeverity is used for SARIF rule metadata; a finding may still
 	// report a lower severity (for example a missing optional value).
-	DefaultSeverity Severity
+	DefaultSeverity Severity `json:"default_severity"`
+	// Reference identifies where in the upstream product the rule comes from.
+	Reference string `json:"reference,omitempty"`
+}
+
+// AdapterInfo describes an adapter and the upstream version its rules were
+// verified against.
+type AdapterInfo struct {
+	Name            string   `json:"name"`
+	Description     string   `json:"description,omitempty"`
+	VerifiedVersion string   `json:"verified_version,omitempty"`
+	SourceURL       string   `json:"source_url,omitempty"`
+	DefaultFiles    []string `json:"default_files,omitempty"`
+	EnvBased        bool     `json:"env_based"`
+}
+
+// FileSource is a parsed configuration file handed to a file-based adapter.
+type FileSource struct {
+	File string
+	Dir  string
+	Raw  []byte
 }
 
 // Report is the result of one preflight run.

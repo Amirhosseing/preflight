@@ -1,6 +1,8 @@
 package preflight
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -127,6 +129,13 @@ func TestVaultwardenAdminToken(t *testing.T) {
 
 func TestVaultwardenDatabaseURL(t *testing.T) {
 	t.Parallel()
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "data"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "legacy.sqlite3"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	for _, tc := range []struct {
 		name, value string
 		want        bool
@@ -136,13 +145,16 @@ func TestVaultwardenDatabaseURL(t *testing.T) {
 		{"postgres legacy prefix", "postgres:db", false},
 		{"mysql", "mysql://user:pass@db/vaultwarden", false},
 		{"mariadb", "mariadb://db/vaultwarden", false},
-		{"bare legacy path skipped", "data/db.sqlite3", false},
+		{"bare legacy path that exists", "legacy.sqlite3", false},
+		{"bare legacy path missing", "missing.sqlite3", true},
+		{"sqlite missing directory", "sqlite://missing/db.sqlite3", true},
 		{"unknown scheme", "postgress://db/vaultwarden", true},
 		{"empty", "", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			env := baseVaultwardenEnv()
+			env.Dir = dir
 			env.Values[vwDatabaseURL] = tc.value
 			got := vwFindings(t, env, "vaultwarden/database-url")
 			if (len(got) > 0) != tc.want {
@@ -563,6 +575,73 @@ func TestVaultwardenTrustedProxies(t *testing.T) {
 	if got := vwFindings(t, env, "vaultwarden/trusted-proxies"); len(got) != 1 {
 		t.Fatalf("invalid findings=%+v, want one", got)
 	}
+}
+
+func TestVaultwardenFileSecretsSendmailFlags(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	const validHash = "$argon2id$v=19$m=65540,t=3,p=4$MmeKRnGK5RW5mJS7h3TOL89GrpLPXJPAtTK8FTqj9HM$DqsstvoSAETl9YhnsXbf43WeaUwJC6JhViIvuPoig78"
+	tokenFile := filepath.Join(dir, "token")
+	if err := os.WriteFile(tokenFile, []byte("  "+validHash+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Run("admin token from file", func(t *testing.T) {
+		env := baseVaultwardenEnv()
+		env.Dir = dir
+		env.Values["ADMIN_TOKEN_FILE"] = "token"
+		if got := vwFindings(t, env, "vaultwarden/admin-token"); len(got) != 0 {
+			t.Fatalf("token file findings=%+v", got)
+		}
+		if got := vwFindings(t, env, "vaultwarden/env-file"); len(got) != 0 {
+			t.Fatalf("env-file findings=%+v", got)
+		}
+	})
+	t.Run("both key and key file", func(t *testing.T) {
+		env := baseVaultwardenEnv()
+		env.Dir = dir
+		env.Values["ADMIN_TOKEN"] = validHash
+		env.Values["ADMIN_TOKEN_FILE"] = "token"
+		if got := vwFindings(t, env, "vaultwarden/env-file"); len(got) != 1 {
+			t.Fatalf("both set findings=%+v, want one", got)
+		}
+	})
+	t.Run("missing token file", func(t *testing.T) {
+		env := baseVaultwardenEnv()
+		env.Dir = dir
+		env.Values["ADMIN_TOKEN_FILE"] = "missing-token"
+		if got := vwFindings(t, env, "vaultwarden/env-file"); len(got) != 1 {
+			t.Fatalf("missing file findings=%+v, want one", got)
+		}
+	})
+	t.Run("sendmail command", func(t *testing.T) {
+		env := baseVaultwardenEnv()
+		env.Values[vwUseSendmail] = "true"
+		env.Values[vwSmtpFrom] = "vaultwarden@example.com"
+		env.Values["SENDMAIL_COMMAND"] = filepath.Join(dir, "missing-sendmail")
+		if got := vwFindings(t, env, "vaultwarden/sendmail"); len(got) != 1 {
+			t.Fatalf("missing sendmail findings=%+v, want one", got)
+		}
+		exe, err := os.Executable()
+		if err != nil {
+			t.Fatal(err)
+		}
+		env.Values["SENDMAIL_COMMAND"] = exe
+		if got := vwFindings(t, env, "vaultwarden/sendmail"); len(got) != 0 {
+			t.Fatalf("valid sendmail findings=%+v", got)
+		}
+	})
+	t.Run("feature flags", func(t *testing.T) {
+		env := baseVaultwardenEnv()
+		env.Values["EXPERIMENTAL_CLIENT_FEATURE_FLAGS"] = "ssh-agent-v2,pm-34171-card-scanner"
+		if got := vwFindings(t, env, "vaultwarden/feature-flags"); len(got) != 0 {
+			t.Fatalf("valid flags findings=%+v", got)
+		}
+		env.Values["EXPERIMENTAL_CLIENT_FEATURE_FLAGS"] = "ssh-agent-v2,future-flag"
+		got := vwFindings(t, env, "vaultwarden/feature-flags")
+		if len(got) != 1 || got[0].Severity != SeverityWarning {
+			t.Fatalf("unknown flag findings=%+v, want one warning", got)
+		}
+	})
 }
 
 func TestVaultwardenFindingsCarrySourceLine(t *testing.T) {
