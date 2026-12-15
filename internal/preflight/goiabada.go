@@ -62,29 +62,8 @@ var goiabadaRules = []Rule{
 // GoiabadaRules returns the adapter's rule catalog.
 func GoiabadaRules() []Rule { return append([]Rule(nil), goiabadaRules...) }
 
-func rule(id string) Rule {
-	for _, r := range goiabadaRules {
-		if r.ID == id {
-			return r
-		}
-	}
-	panic("unknown rule " + id)
-}
-
 func newFinding(id string, env Env, key string, severity Severity, message, suggestion string) Finding {
-	r := rule(id)
-	if severity == "" {
-		severity = r.DefaultSeverity
-	}
-	return Finding{
-		RuleID:     r.ID,
-		Title:      r.Title,
-		Severity:   severity,
-		Message:    message,
-		Suggestion: suggestion,
-		File:       env.File,
-		Line:       env.Line(key),
-	}
+	return findingForRule(goiabadaRules, id, env, key, severity, message, suggestion)
 }
 
 // CheckGoiabada runs every goiabada rule over env.

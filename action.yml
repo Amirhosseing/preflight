@@ -6,6 +6,10 @@ branding:
   color: blue
 
 inputs:
+  adapter:
+    description: Configuration adapter (goiabada, vaultwarden, oauth2-proxy)
+    required: false
+    default: "goiabada"
   path:
     description: Directory containing the dotenv file, or a path to a dotenv file
     required: false
@@ -32,6 +36,7 @@ runs:
   image: Dockerfile
   args:
     - check
+    - -adapter=${{ inputs.adapter }}
     - -path=${{ inputs.path }}
     - -env-file=${{ inputs.env-file }}
     - -from-env=${{ inputs.from-env }}

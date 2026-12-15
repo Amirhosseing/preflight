@@ -15,11 +15,21 @@ var adapters = map[string]Adapter{
 		Rules: GoiabadaRules(),
 		Check: CheckGoiabada,
 	},
+	"vaultwarden": {
+		Name:  "vaultwarden",
+		Rules: VaultwardenRules(),
+		Check: CheckVaultwarden,
+	},
+	"oauth2-proxy": {
+		Name:  "oauth2-proxy",
+		Rules: OAuth2ProxyRules(),
+		Check: CheckOAuth2Proxy,
+	},
 }
 
 // AdapterNames returns the adapters this build supports.
 func AdapterNames() []string {
-	return []string{"goiabada"}
+	return []string{"goiabada", "oauth2-proxy", "vaultwarden"}
 }
 
 // Rules returns the adapter's rule catalog.

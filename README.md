@@ -7,8 +7,9 @@ itself applies at startup and on write. It catches values that look fine in a
 dotenv file but make the service refuse to start, reject its own settings, or
 run with a guessable secret.
 
-The MVP ships one adapter, **goiabada**, with 10 checks, text/JSON output, a
-SARIF 2.1.0 report for code scanning, and a Docker-based GitHub Action.
+Ships three adapters — **goiabada** (10 checks), **vaultwarden** (17 checks),
+and **oauth2-proxy** (12 checks) — with text/JSON output, a SARIF 2.1.0
+report for code scanning, and a Docker-based GitHub Action.
 
 ## Quick start
 
@@ -24,13 +25,25 @@ or from a checkout:
 go build -o preflight ./cmd/preflight
 ```
 
-Check the `.env` in the current directory:
+Check the `.env` in the current directory (goiabada is the default adapter):
 
 ```sh
 preflight check
 ```
 
-Check an explicit file and fail on warnings too:
+Check a Vaultwarden deployment:
+
+```sh
+preflight check -adapter vaultwarden -path /srv/vaultwarden
+```
+
+Check an oauth2-proxy environment file:
+
+```sh
+preflight check -adapter oauth2-proxy -env-file deploy/oauth2-proxy.env
+```
+
+Check an explicit goiabada file and fail on warnings too:
 
 ```sh
 preflight check -env-file deploy/.env -fail-on warning
@@ -77,8 +90,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: Amirhosseing/preflight@v0.1.0
+      - uses: Amirhosseing/preflight@v0.2.0
         with:
+          adapter: goiabada
           path: .
           fail-on: error
           sarif-output: preflight.sarif
@@ -93,10 +107,19 @@ generate the file in an earlier step.
 
 ## Checks
 
-The goiabada adapter implements 10 rules covering the admin console client
-secret, first administrator credentials, session and encryption keys, TLS key
-pairs, base URLs and issuer length, and database TLS files. See
-[docs/checks.md](docs/checks.md) for the rule catalog, severities, and
+- **goiabada** (10 rules): admin console client secret, first administrator
+  credentials, session and encryption keys, TLS key pairs, base URLs and
+  issuer length, and database TLS files.
+- **vaultwarden** (17 rules): `DOMAIN`, `ADMIN_TOKEN`, database URL and pool
+  bounds, KDF iterations, URL/allowlist options, push notifications, SSO
+  authority, Duo/Yubico pairs, SMTP and email 2FA consistency, icon service,
+  rate limits, and trusted proxy CIDRs.
+- **oauth2-proxy** (12 rules): cookie secret length/AES key, cookie options,
+  email allowlist requirement, client credentials, provider settings,
+  redirect URL, upstreams, trusted IPs, route regexes, TLS pairs, minimal
+  session cookie constraints, and boolean parsing.
+
+See [docs/checks.md](docs/checks.md) for the rule catalog, severities, and
 rationale.
 
 ## Scope and design

@@ -17,7 +17,7 @@ Usage:
   preflight version
 
 Flags for check:
-  -adapter goiabada     configuration adapter (default goiabada)
+  -adapter goiabada     configuration adapter: goiabada, oauth2-proxy or vaultwarden
   -path .               directory holding .env, or a dotenv file
   -env-file FILE        explicit dotenv file (overrides -path)
   -from-env             read the process environment instead of a file
@@ -31,8 +31,8 @@ Exit codes:
   1  findings at or above -fail-on
   2  usage or I/O error
 
-The MVP adapter is goiabada. The checks mirror the rules the product itself
-applies at start and on write; see docs/checks.md.
+The adapters are goiabada, vaultwarden and oauth2-proxy. The checks mirror the
+rules each product applies at start and on write; see docs/checks.md.
 `
 
 func main() {
@@ -46,7 +46,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	switch args[0] {
 	case "version":
-		fmt.Fprintln(stdout, "preflight 0.1.0")
+		fmt.Fprintln(stdout, "preflight 0.2.0")
 		return 0
 	case "help", "-h", "--help":
 		fmt.Fprint(stdout, usage)

@@ -89,3 +89,46 @@ func TestRunCheckMissingFileIsUsageError(t *testing.T) {
 		t.Fatalf("exit=%d, want 2", code)
 	}
 }
+
+func TestRunCheckVaultwardenAdapter(t *testing.T) {
+	t.Parallel()
+	valid := "DOMAIN=https://vault.example.com\nPASSWORD_ITERATIONS=600000\n"
+	file := writeEnv(t, valid)
+	var out, errBuf bytes.Buffer
+	code := run([]string{"check", "-adapter", "vaultwarden", "-env-file", file}, &out, &errBuf)
+	if code != 0 || !strings.Contains(out.String(), "No findings.") {
+		t.Fatalf("exit=%d stdout=%s stderr=%s", code, out.String(), errBuf.String())
+	}
+
+	bad := writeEnv(t, "DOMAIN=vault.example.com\n")
+	out.Reset()
+	code = run([]string{"check", "-adapter", "vaultwarden", "-env-file", bad}, &out, &errBuf)
+	if code != 1 || !strings.Contains(out.String(), "vaultwarden/domain") {
+		t.Fatalf("exit=%d stdout=%s", code, out.String())
+	}
+}
+
+func TestRunCheckOAuth2ProxyAdapter(t *testing.T) {
+	t.Parallel()
+	valid := strings.Join([]string{
+		"OAUTH2_PROXY_COOKIE_SECRET=0123456789abcdef0123456789abcdef",
+		"OAUTH2_PROXY_CLIENT_ID=client",
+		"OAUTH2_PROXY_CLIENT_SECRET=secret",
+		"OAUTH2_PROXY_EMAIL_DOMAINS=*",
+		"OAUTH2_PROXY_UPSTREAMS=http://127.0.0.1:8080",
+		"OAUTH2_PROXY_REDIRECT_URL=https://proxy.example.com/oauth2/callback",
+	}, "\n") + "\n"
+	file := writeEnv(t, valid)
+	var out, errBuf bytes.Buffer
+	code := run([]string{"check", "-adapter", "oauth2-proxy", "-env-file", file}, &out, &errBuf)
+	if code != 0 || !strings.Contains(out.String(), "No findings.") {
+		t.Fatalf("exit=%d stdout=%s stderr=%s", code, out.String(), errBuf.String())
+	}
+
+	bad := writeEnv(t, "OAUTH2_PROXY_COOKIE_SECRET=short\nOAUTH2_PROXY_CLIENT_ID=client\nOAUTH2_PROXY_CLIENT_SECRET=secret\nOAUTH2_PROXY_EMAIL_DOMAINS=*\n")
+	out.Reset()
+	code = run([]string{"check", "-adapter", "oauth2-proxy", "-env-file", bad}, &out, &errBuf)
+	if code != 1 || !strings.Contains(out.String(), "oauth2-proxy/cookie-secret") {
+		t.Fatalf("exit=%d stdout=%s", code, out.String())
+	}
+}
