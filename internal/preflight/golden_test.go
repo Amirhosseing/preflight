@@ -101,6 +101,17 @@ func TestSecretRedactionAcrossRenderedFormats(t *testing.T) {
 	t.Parallel()
 	const sentinel = "PREFLIGHT_SECRET_SENTINEL_9f8e7d6c"
 	envs := map[string]Env{
+		"authentik": {
+			File: ".env",
+			Values: map[string]string{
+				akSecretKey:         sentinel,
+				akPGPassword:        sentinel,
+				akBootstrapPassword: sentinel,
+				akBootstrapToken:    sentinel,
+				akWebBaseURL:        "not-a-url",
+			},
+			Lines: map[string]int{},
+		},
 		"goiabada": {
 			File: ".env",
 			Values: map[string]string{
@@ -232,6 +243,8 @@ func TestSecretRedactionAcrossRenderedFormats(t *testing.T) {
 
 func adapterCheck(adapter string, env Env) []Finding {
 	switch adapter {
+	case "authentik":
+		return CheckAuthentik(env)
 	case "goiabada":
 		return CheckGoiabada(env)
 	case "vaultwarden":

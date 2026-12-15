@@ -44,11 +44,13 @@ func Detect(path string, fromEnv bool) ([]Detection, error) {
 	}
 	var detections []Detection
 	if !info.IsDir() {
-		adapter, ok := detectFile(path)
+		names, ok := detectFile(path)
 		if !ok {
 			return nil, fmt.Errorf("could not detect an adapter for %s", path)
 		}
-		detections = append(detections, Detection{Adapter: adapter, Path: path})
+		for _, adapter := range names {
+			detections = append(detections, Detection{Adapter: adapter, Path: path})
+		}
 		return detections, nil
 	}
 	err = filepath.WalkDir(path, func(p string, d os.DirEntry, err error) error {
@@ -61,8 +63,10 @@ func Detect(path string, fromEnv bool) ([]Detection, error) {
 			}
 			return nil
 		}
-		if adapter, ok := detectFile(p); ok {
-			detections = append(detections, Detection{Adapter: adapter, Path: p})
+		if names, ok := detectFile(p); ok {
+			for _, adapter := range names {
+				detections = append(detections, Detection{Adapter: adapter, Path: p})
+			}
 		}
 		return nil
 	})
@@ -85,6 +89,8 @@ func detectEnvAdapters(env Env) []Detection {
 	found := map[string]bool{}
 	for key := range env.Values {
 		switch {
+		case strings.HasPrefix(key, "AUTHENTIK_"):
+			found["authentik"] = true
 		case strings.HasPrefix(key, "GOIABADA_"):
 			found["goiabada"] = true
 		case strings.HasPrefix(key, "KC_"):
@@ -119,54 +125,59 @@ func isVaultwardenSignatureKey(key string) bool {
 	return false
 }
 
-func detectFile(path string) (string, bool) {
+func detectFile(path string) ([]string, bool) {
 	base := strings.ToLower(filepath.Base(path))
 	ext := strings.ToLower(filepath.Ext(base))
 	raw, err := os.ReadFile(path)
 	if err != nil || len(raw) == 0 {
-		return "", false
+		return nil, false
 	}
 	switch ext {
 	case ".hcl":
 		lower := strings.ToLower(string(raw))
 		if !strings.Contains(lower, "listener") && !strings.Contains(lower, "storage") {
-			return "", false
+			return nil, false
 		}
 		if strings.Contains(base, "openbao") || strings.Contains(lower, "openbao") || strings.Contains(strings.ToLower(filepath.Base(filepath.Dir(path))), "openbao") {
-			return "openbao", true
+			return []string{"openbao"}, true
 		}
-		return "vault", true
+		return []string{"vault"}, true
 	case ".toml", ".cfg":
 		lower := string(raw)
 		if strings.Contains(lower, "cookie_secret") || strings.Contains(lower, "client_id") || strings.Contains(lower, "providers") || strings.Contains(lower, "oauth2") {
-			return "oauth2-proxy", true
+			return []string{"oauth2-proxy"}, true
 		}
-		return "", false
+		return nil, false
 	case ".yaml", ".yml":
-		return detectYAML(base, raw)
+		adapter, ok := detectYAML(base, raw)
+		if !ok {
+			return nil, false
+		}
+		return []string{adapter}, true
 	case ".json":
-		return "", false
+		return nil, false
 	}
 	if base == ".env" || base == ".env.local" || strings.HasPrefix(base, ".env.") || ext == ".env" || strings.HasSuffix(base, ".env") {
 		env, err := parseEnvFile(path)
 		if err != nil {
-			return "", false
+			return nil, false
 		}
 		dets := detectEnvAdapters(env)
-		if len(dets) == 1 {
-			return dets[0].Adapter, true
+		if len(dets) > 0 {
+			names := make([]string, 0, len(dets))
+			for _, d := range dets {
+				names = append(names, d.Adapter)
+			}
+			return names, true
 		}
-		// Filename hints resolve ambiguous or empty prefixes.
-		for _, name := range []string{"goiabada", "vaultwarden", "oauth2-proxy", "keycloak"} {
+		// Filename hints resolve empty or ambiguous prefixes.
+		for _, name := range []string{"authentik", "goiabada", "vaultwarden", "oauth2-proxy", "keycloak"} {
 			if strings.HasPrefix(base, name) {
-				return name, true
+				return []string{name}, true
 			}
 		}
-		if len(dets) > 1 {
-			return dets[0].Adapter, true
-		}
 	}
-	return "", false
+	return nil, false
 }
 
 func detectYAML(base string, raw []byte) (string, bool) {

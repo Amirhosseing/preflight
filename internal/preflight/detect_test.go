@@ -12,6 +12,7 @@ func TestDetectFixtures(t *testing.T) {
 		adapter string
 		file    string
 	}{
+		{"authentik", "valid.env"},
 		{"goiabada", "valid.env"},
 		{"vaultwarden", "valid.env"},
 		{"keycloak", "valid.env"},
@@ -73,6 +74,35 @@ func TestDetectDirectoryAndRunAuto(t *testing.T) {
 		t.Fatalf("report=%+v", report)
 	}
 	if len(names) != 2 || names[0] != "authelia" || names[1] != "goiabada" {
+		t.Fatalf("names=%v", names)
+	}
+}
+
+func TestDetectMultiAdapterEnvFile(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), ".env")
+	content := "DOMAIN=https://vault.example.com\nKC_HOSTNAME=https://kc.example.com\nGOIABADA_AUTHSERVER_BASEURL=https://auth.example.com\n"
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	dets, err := Detect(path, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(dets) != 3 {
+		t.Fatalf("dets=%+v, want three adapters", dets)
+	}
+	want := []string{"goiabada", "keycloak", "vaultwarden"}
+	for i, w := range want {
+		if dets[i].Adapter != w || dets[i].Path != path {
+			t.Fatalf("dets[%d]=%+v, want adapter %s", i, dets[i], w)
+		}
+	}
+	_, names, err := RunAuto(path, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(names) != 3 || names[0] != "goiabada" || names[1] != "keycloak" || names[2] != "vaultwarden" {
 		t.Fatalf("names=%v", names)
 	}
 }

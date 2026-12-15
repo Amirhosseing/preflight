@@ -6,7 +6,7 @@ same text everywhere.
 
 Marketplace: https://github.com/marketplace/actions/preflight-security-config
 Repository: https://github.com/Amirhosseing/preflight
-Release: https://github.com/Amirhosseing/preflight/releases/tag/v0.3.2
+Release: https://github.com/Amirhosseing/preflight/releases/tag/v0.3.3
 
 ## Show HN
 
@@ -18,9 +18,9 @@ violated the product's own runtime rules: hex keys of the wrong byte length,
 bcrypt passwords over 72 bytes, TLS certs that do not pair, weak 60-character
 client secrets, or Vaultwarden `SMTP_HOST` without `SMTP_FROM`.
 
-Preflight is a small Go CLI and GitHub Action with 11 adapters (Vaultwarden,
-Keycloak, Authelia, OAuth2 Proxy, goiabada, Vault/OpenBao, Tetragon, Falco,
-Trivy, CrowdSec) and 95 checks. Rules are verified against upstream source and
+Preflight is a small Go CLI and GitHub Action with 12 adapters (authentik,
+Vaultwarden, Keycloak, Authelia, OAuth2 Proxy, goiabada, Vault/OpenBao,
+Tetragon, Falco, Trivy, CrowdSec) and 107 checks. Rules are verified against upstream source and
 recorded with references/commit provenance. It runs offline, emits text, JSON,
 SARIF 2.1.0, JUnit, and Markdown, supports expiring baselines, and has golden
 fixtures and secret-redaction tests.
@@ -34,7 +34,7 @@ language. Feedback on adapters and missed runtime rules is very welcome.
 
 I kept hitting startup failures from configs that looked valid but broke a
 product-specific rule. I turned those lessons into a CLI/GitHub Action called
-Preflight Security Config. It validates configs for 11 self-hosted security
+Preflight Security Config. It validates configs for 12 self-hosted security
 products before deployment, runs offline, and can upload SARIF to GitHub code
 scanning.
 
@@ -67,22 +67,26 @@ Marketplace: https://github.com/marketplace/actions/preflight-security-config
 
 **Tagline:** Catch self-hosted security config failures before deployment.
 
-**Description:** Preflight Security Config validates configuration for 11
+**Description:** Preflight Security Config validates configuration for 12
 self-hosted security products against the rules those products enforce at
-runtime. It supports Vaultwarden, Keycloak, Authelia, OAuth2 Proxy, goiabada,
-Vault/OpenBao, Tetragon, Falco, Trivy, and CrowdSec with 95 checks. Run it as a
-CLI or GitHub Action; get text, JSON, SARIF, JUnit, or Markdown reports plus
-expiring baselines for accepted findings.
+runtime. It supports authentik, Vaultwarden, Keycloak, Authelia, OAuth2 Proxy,
+goiabada, Vault/OpenBao, Tetragon, Falco, Trivy, and CrowdSec with 107 checks.
+Run it as a CLI or GitHub Action; get text, JSON, SARIF, JUnit, or Markdown
+reports plus expiring baselines for accepted findings.
 
 ## LinkedIn / X
 
-Shipped Preflight Security Config v0.3.2: an offline preflight checker for
-self-hosted security stacks. 11 adapters, 95 checks, SARIF/JUnit/Markdown
-output, expiring baselines, rule provenance, and a GitHub Action. Available on
+Shipped Preflight Security Config v0.3.3: an offline preflight checker for
+self-hosted security stacks. 12 adapters, 107 checks, inline GitHub annotations,
+SARIF/JUnit/Markdown output, expiring baselines, rule provenance, and a GitHub Action. Available on
 GitHub Marketplace: https://github.com/marketplace/actions/preflight-security-config
 
 ## Adapter-specific short posts
 
+- **authentik:** “authentik `.env` preflight: checks `AUTHENTIK_SECRET_KEY`
+  strength, PostgreSQL password/port/SSL mode, TLS cert pairs, bootstrap
+  password-hash format, web base URL/path, email TLS settings, and silent
+  boolean typos before `docker compose up`.”
 - **Vaultwarden:** “Validate your Vaultwarden `.env` before deploying:
   `preflight check -adapter vaultwarden -path /srv/vaultwarden`. Catches
   `SMTP_HOST`/`SMTP_FROM` mismatches, weak `ADMIN_TOKEN`, KDF iteration limits,

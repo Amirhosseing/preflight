@@ -287,9 +287,23 @@ func TestRunGithubOutputs(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := string(raw)
-	for _, want := range []string{"findings=1", "errors=1", "warnings=0", "notes=0", "adapter=goiabada", "sarif-file=" + sarifPath} {
+	for _, want := range []string{"findings=1", "errors=1", "warnings=0", "notes=0", "adapter=goiabada", "adapters=goiabada", "sarif-file=" + sarifPath} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("GITHUB_OUTPUT missing %q:\n%s", want, text)
 		}
+	}
+}
+
+func TestRunGitHubAnnotations(t *testing.T) {
+	bad := writeEnv(t, strings.Replace(validEnvContent(),
+		"GOIABADA_ADMINCONSOLE_OAUTH_CLIENT_SECRET="+strings.Repeat("aB3xY7pQ", 7)+"aB3x",
+		"GOIABADA_ADMINCONSOLE_OAUTH_CLIENT_SECRET=short", 1))
+	var out, errBuf bytes.Buffer
+	code := run([]string{"check", "-env-file", bad, "-annotations", "-fail-on", "none"}, &out, &errBuf)
+	if code != 0 {
+		t.Fatalf("exit=%d, stderr=%s", code, errBuf.String())
+	}
+	if !strings.Contains(errBuf.String(), "::error file=") || !strings.Contains(errBuf.String(), "title=preflight goiabada/") {
+		t.Fatalf("missing annotation in stderr: %s", errBuf.String())
 	}
 }

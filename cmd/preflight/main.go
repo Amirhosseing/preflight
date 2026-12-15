@@ -12,7 +12,7 @@ import (
 	"github.com/Amirhosseing/preflight/internal/preflight"
 )
 
-var version = "0.3.2"
+var version = "0.3.3"
 
 const usage = `preflight - runtime-aware configuration preflight
 
@@ -34,6 +34,7 @@ Flags for check:
   -baseline FILE        suppress accepted findings from a JSON baseline
   -github-summary       append a Markdown summary to GITHUB_STEP_SUMMARY
   -github-output        write findings/errors/warnings/notes to GITHUB_OUTPUT
+  -annotations          emit GitHub Actions annotations for findings
   -fail-on error        exit 1 on findings at or above: error, warning, note, none
 
 Flags for baseline:
@@ -304,6 +305,7 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 	baselineFile := fs.String("baseline", "", "JSON baseline of accepted findings with expiry")
 	githubSummary := fs.Bool("github-summary", false, "append a Markdown summary to GITHUB_STEP_SUMMARY")
 	githubOutput := fs.Bool("github-output", false, "write outputs to GITHUB_OUTPUT")
+	annotations := fs.Bool("annotations", false, "emit GitHub Actions annotations for findings")
 	failOn := fs.String("fail-on", "error", "error, warning, note or none")
 	if err := fs.Parse(args); err != nil {
 		return 2
@@ -342,6 +344,13 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 		}
 		if suppressed > 0 {
 			fmt.Fprintf(stderr, "baseline suppressed %d finding(s)\n", suppressed)
+		}
+	}
+
+	if *annotations {
+		if err := preflight.WriteGitHubAnnotations(stderr, report); err != nil {
+			fmt.Fprintln(stderr, "preflight:", err)
+			return 2
 		}
 	}
 
@@ -426,8 +435,8 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 	if *githubOutput {
 		if outputPath := os.Getenv("GITHUB_OUTPUT"); outputPath != "" {
 			s := report.Summarize()
-			lines := fmt.Sprintf("findings=%d\nerrors=%d\nwarnings=%d\nnotes=%d\nadapter=%s\n",
-				len(report.Findings), s.Errors, s.Warnings, s.Notes, *adapter)
+			lines := fmt.Sprintf("findings=%d\nerrors=%d\nwarnings=%d\nnotes=%d\nadapter=%s\nadapters=%s\n",
+				len(report.Findings), s.Errors, s.Warnings, s.Notes, *adapter, strings.Join(adapterNames, ","))
 			if *sarifOutput != "" {
 				lines += "sarif-file=" + *sarifOutput + "\n"
 			}

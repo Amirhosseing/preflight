@@ -8,4 +8,4 @@ preflight check -adapter crowdsec -env-file config.yaml
 ```
 
 See [workflow.yml](workflow.yml) for a GitHub Actions workflow using
-`Amirhosseing/preflight@v0.3.2`.
+`Amirhosseing/preflight@v0.3.3`.

@@ -8,6 +8,7 @@ Run `preflight rules` or `preflight rules -adapter <name>` to print this catalog
 
 | Adapter | Interface | Rules | Verified against |
 | --- | --- | --- | --- |
+| `authentik` | env / dotenv | 12 | 1ca4df54 (2026-12-15) |
 | `authelia` | config file | 7 | 4cdd4e8 (2026-12-13) |
 | `crowdsec` | config file | 5 | 8a7a177 (2026-12-04) |
 | `falco` | config file | 6 | 7b0da58 (2026-08-21) |
@@ -27,6 +28,120 @@ Environment-based adapters read a dotenv file (`.env`, `<adapter>.env`, `goiabad
 - **error** — the product refuses to start or rejects the value at runtime.
 - **warning** — the configuration works today but is likely to fail later, is weak, is ignored in favor of a default, or is inconsistent.
 - **note** — reserved for informational findings; no rule currently emits one by default.
+
+## authentik
+
+authentik identity provider configuration (env / dotenv). Verified against `1ca4df54 (2026-12-15)` (https://github.com/goauthentik/authentik).
+
+Reads `AUTHENTIK_*` environment variables from a dotenv file or the process environment. Rules mirror authentik's Django settings, config loader and documented bootstrap settings. Values using authentik's `env://` or `file://` URI syntax are treated as opaque when they cannot be resolved offline.
+
+### `authentik/secret-key`
+
+**Severity:** error  
+**Title:** Secret key is set
+
+AUTHENTIK_SECRET_KEY signs sessions and cookies; when it is missing or empty Django refuses to start with an empty SECRET_KEY.
+
+**Reference:** authentik/root/settings.py SECRET_KEY = CONFIG.get("secret_key"); authentik/lib/default.yml (no default secret_key)
+
+### `authentik/secret-key-strength`
+
+**Severity:** warning  
+**Title:** Secret key has enough length and variety
+
+Django's security check warns when SECRET_KEY is shorter than 50 characters or has fewer than five unique characters; authentik's installer generates a 60-byte base64 key with openssl rand -base64 60.
+
+**Reference:** django.core.checks.security.base.check_secret_key; website/docs/install-config/install/docker-compose.mdx
+
+### `authentik/postgresql`
+
+**Severity:** error  
+**Title:** PostgreSQL connection settings are valid
+
+AUTHENTIK_POSTGRESQL__PASSWORD (or the POSTGRES_PASSWORD fallback) must be set, the port must be a valid TCP port and the SSL mode must be one of disable, allow, prefer, require, verify-ca or verify-full.
+
+**Reference:** authentik/lib/default.yml postgresql; authentik/lib/config.py django_db_config; website/docs/install-config/configuration/configuration.mdx
+
+### `authentik/postgresql-tls`
+
+**Severity:** error  
+**Title:** PostgreSQL TLS options are consistent
+
+verify-ca and verify-full require AUTHENTIK_POSTGRESQL__SSLROOTCERT; AUTHENTIK_POSTGRESQL__SSLCERT and SSLKEY must be set together; TLS files are ignored when sslmode is disable.
+
+**Reference:** website/docs/install-config/configuration/configuration.mdx PostgreSQL TLS/SSL settings
+
+### `authentik/web-path`
+
+**Severity:** error  
+**Title:** Web path has leading and trailing slashes
+
+AUTHENTIK_WEB__PATH must contain both a leading and a trailing slash (default is /); it is used for session, CSRF and language cookie paths as well as generated URLs.
+
+**Reference:** website/docs/install-config/configuration/configuration.mdx AUTHENTIK_WEB__PATH; authentik/root/settings.py CSRF_COOKIE_PATH
+
+### `authentik/web-base-url`
+
+**Severity:** error  
+**Title:** Web base URL is a valid scheme and host
+
+AUTHENTIK_WEB__BASE_URL must be an http(s) URL with only a host (and optional trailing slash), no path, query, fragment or user info; automated installs fail when it is not set; plain http is warned about.
+
+**Reference:** website/docs/install-config/automated-install.mdx; website/docs/install-config/configuration/configuration.mdx AUTHENTIK_WEB__BASE_URL
+
+### `authentik/bootstrap`
+
+**Severity:** error  
+**Title:** Bootstrap credentials are mutually exclusive and well formed
+
+Setting both AUTHENTIK_BOOTSTRAP_PASSWORD and AUTHENTIK_BOOTSTRAP_PASSWORD_HASH is a configuration error; a password hash must use a supported Django hasher prefix and be a complete encoded hash.
+
+**Reference:** website/docs/install-config/automated-install.mdx; authentik/root/settings.py PASSWORD_HASHERS_IMPORT_ALLOWED
+
+### `authentik/bootstrap-hardening`
+
+**Severity:** warning  
+**Title:** Bootstrap secrets and email are safe
+
+A plaintext AUTHENTIK_BOOTSTRAP_PASSWORD is warned about in favor of a password hash; a short or placeholder AUTHENTIK_BOOTSTRAP_TOKEN is warned about; AUTHENTIK_BOOTSTRAP_EMAIL should be a valid address.
+
+**Reference:** website/docs/install-config/automated-install.mdx; website/docs/install-config/configuration/configuration.mdx AUTHENTIK_BOOTSTRAP_EMAIL
+
+### `authentik/logging`
+
+**Severity:** warning  
+**Title:** Log level is supported and safe
+
+AUTHENTIK_LOG_LEVEL should be debug, info, warning or error; trace logs can include sensitive details such as session cookies and is warned about.
+
+**Reference:** website/docs/install-config/configuration/configuration.mdx AUTHENTIK_LOG_LEVEL
+
+### `authentik/email`
+
+**Severity:** error  
+**Title:** Global email settings are usable
+
+AUTHENTIK_EMAIL__USE_TLS and USE_SSL are mutually exclusive; the port must be a valid TCP port; AUTHENTIK_EMAIL__FROM should be a valid email address or Name <address>.
+
+**Reference:** website/docs/install-config/configuration/configuration.mdx AUTHENTIK_EMAIL; authentik/root/settings.py EMAIL_*
+
+### `authentik/cookie-domain`
+
+**Severity:** warning  
+**Title:** Cookie domain is a bare domain
+
+AUTHENTIK_COOKIE_DOMAIN is passed to Django as SESSION_COOKIE_DOMAIN and must not include a scheme, path or port.
+
+**Reference:** website/docs/install-config/configuration/configuration.mdx AUTHENTIK_COOKIE_DOMAIN; authentik/root/settings.py SESSION_COOKIE_DOMAIN
+
+### `authentik/booleans`
+
+**Severity:** warning  
+**Title:** Boolean settings are true or false
+
+authentik's ConfigLoader.get_bool treats only the string 'true' (case-insensitive) as true and every other value as false, so typos such as yes or on silently disable a setting.
+
+**Reference:** authentik/lib/config.py ConfigLoader.get_bool; authentik/lib/default.yml
 
 ## authelia
 

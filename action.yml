@@ -7,7 +7,7 @@ branding:
 
 inputs:
   adapter:
-    description: Configuration adapter (goiabada, vaultwarden, oauth2-proxy, keycloak, authelia, vault, openbao, tetragon, falco, trivy, crowdsec)
+    description: Configuration adapter (auto, authentik, goiabada, vaultwarden, oauth2-proxy, keycloak, authelia, vault, openbao, tetragon, falco, trivy, crowdsec)
     required: false
     default: "goiabada"
   path:
@@ -42,6 +42,10 @@ inputs:
     description: Expose finding counts and the SARIF path as Action outputs
     required: false
     default: "true"
+  annotations:
+    description: Emit GitHub Actions annotations so findings appear inline in the workflow log
+    required: false
+    default: "true"
 
 outputs:
   findings:
@@ -53,7 +57,9 @@ outputs:
   notes:
     description: Number of note-severity findings
   adapter:
-    description: Adapter used for the check (or "auto")
+    description: Adapter requested for the check (or "auto")
+  adapters:
+    description: Comma-separated list of adapters that were run, including every adapter matched by auto-detection
   sarif-file:
     description: Path to the SARIF report written by the Action
 
@@ -71,3 +77,4 @@ runs:
     - -sarif-output=${{ inputs.sarif-output }}
     - -github-summary=${{ inputs.github-summary }}
     - -github-output=${{ inputs.github-output }}
+    - -annotations=${{ inputs.annotations }}

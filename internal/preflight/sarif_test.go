@@ -147,6 +147,16 @@ func TestSARIFHardeningMetadata(t *testing.T) {
 	if len(doc.Runs[0].Results) == 0 || doc.Runs[0].Results[0].PartialFingerprints["preflight/v1"] == "" {
 		t.Fatal("missing partialFingerprints")
 	}
+	text := string(raw)
+	if !strings.Contains(text, `"security-severity":"`) {
+		t.Fatal("missing rule security-severity")
+	}
+	if !strings.Contains(text, `"tags":["security","configuration"`) {
+		t.Fatal("missing rule tags")
+	}
+	if !strings.Contains(text, `"help":{"text":`) {
+		t.Fatal("missing rule help")
+	}
 }
 
 func TestSARIFRelativeURIs(t *testing.T) {

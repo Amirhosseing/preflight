@@ -16,21 +16,21 @@ run with a guessable secret.
 
 ![Preflight terminal demo](docs/assets/demo.gif)
 
-Ships **11 adapters** with **95 checks**, text/JSON/SARIF/JUnit/Markdown
-output, expiring baselines, rule provenance, a Docker-based GitHub Action,
-golden fixtures for every adapter, and release binaries with checksums,
-SBOM, and build provenance.
+Ships **12 adapters** with **107 checks**, text/JSON/SARIF/JUnit/Markdown
+output, inline GitHub Actions annotations, expiring baselines, rule provenance,
+a Docker-based GitHub Action, golden fixtures for every adapter, and release
+binaries with checksums, SBOM, and build provenance.
 
 ## Quick start
 
-Requires Go 1.24+ to build from source, or Docker for the action.
+Requires Go 1.27+ to build from source, or Docker for the action.
 
 ```sh
 # Go install
-go install github.com/Amirhosseing/preflight/cmd/preflight@v0.3.2
+go install github.com/Amirhosseing/preflight/cmd/preflight@v0.3.3
 
 # Docker
-docker run --rm -v "$PWD:/config:ro" ghcr.io/amirhosseing/preflight:v0.3.2 \
+docker run --rm -v "$PWD:/config:ro" ghcr.io/amirhosseing/preflight:v0.3.3 \
   check -adapter vaultwarden -path /config
 
 # install script (Linux/macOS)
@@ -68,6 +68,7 @@ preflight check -adapter falco -path deploy/falco.yaml
 preflight check -adapter trivy -path .trivy.yaml
 preflight check -adapter crowdsec -path crowdsec/config.yaml
 preflight check -adapter keycloak -env-file deploy/keycloak.env
+preflight check -adapter authentik -env-file deploy/authentik.env
 ```
 
 For file-based adapters, `-path` accepts a directory; the adapter looks for
@@ -78,6 +79,7 @@ common default names (for example `configuration.yml`, `vault.hcl`,
 
 | Adapter | Interface | Checks | Example |
 | --- | --- | --- | --- |
+| `authentik` | `AUTHENTIK_*` dotenv / process environment | 12 | [examples/authentik](examples/authentik/) |
 | `goiabada` | `GOIABADA_*` dotenv / process environment | 14 | [examples/goiabada](examples/goiabada/) |
 | `vaultwarden` | Vaultwarden dotenv / process environment | 20 | [examples/vaultwarden](examples/vaultwarden/) |
 | `oauth2-proxy` | `OAUTH2_PROXY_*` env, TOML config, or alpha YAML | 12 | [examples/oauth2-proxy](examples/oauth2-proxy/) |
@@ -107,8 +109,8 @@ the comparison and boundaries.
 - `-format text` (default) prints findings with location, a suggested fix, and
   a summary.
 - `-format json` prints the adapter, source path, finding counts, and findings.
-- `-format sarif` prints a SARIF 2.1.0 log with `helpUri` links and
-  `partialFingerprints`.
+- `-format sarif` prints a SARIF 2.1.0 log with `helpUri` links, rule `tags` and
+  `security-severity`, `help`, and `partialFingerprints`.
 - `-format junit` prints JUnit XML.
 - `-format markdown` prints a GitHub-flavored summary.
 - `-fail-on` selects the lowest severity that exits non-zero: `error`
@@ -116,7 +118,9 @@ the comparison and boundaries.
 - `-sarif-output FILE` also writes SARIF to a file.
 - `-github-summary` appends Markdown to `GITHUB_STEP_SUMMARY`.
 - `-github-output` writes `findings`, `errors`, `warnings`, `notes`, `adapter`,
-  and `sarif-file` to `GITHUB_OUTPUT`.
+  `adapters`, and `sarif-file` to `GITHUB_OUTPUT`.
+- `-annotations` emits GitHub Actions `::error`/`::warning`/`::notice` workflow
+  commands so findings appear inline in the workflow log.
 
 | Exit code | Meaning |
 | --- | --- |
@@ -188,22 +192,25 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - id: preflight
-        uses: Amirhosseing/preflight@v0.3.2
+        uses: Amirhosseing/preflight@v0.3.3
         with:
           adapter: vaultwarden
           path: .
           fail-on: error
           sarif-output: preflight.sarif
           github-summary: "true"
+          annotations: "true"
       - uses: github/codeql-action/upload-sarif@v3
         if: always()
         with:
           sarif_file: ${{ steps.preflight.outputs.sarif-file }}
 ```
 
-Inputs: `adapter` (including `auto`), `path`, `env-file`, `from-env`,
-`baseline`, `fail-on`, `sarif-output`, `github-summary`, and `github-output`.
-Outputs: `findings`, `errors`, `warnings`, `notes`, `adapter`, `sarif-file`.
+Inputs: `adapter` (including `auto`, which runs every adapter matched by a
+config or environment), `path`, `env-file`, `from-env`, `baseline`, `fail-on`,
+`sarif-output`, `github-summary`, `github-output`, and `annotations`.
+Outputs: `findings`, `errors`, `warnings`, `notes`, `adapter`, `adapters`,
+`sarif-file`.
 
 Do not commit real `.env` files or secrets; point the action at a checked-in
 template or generate it in an earlier step.
@@ -213,7 +220,7 @@ template or generate it in an earlier step.
 ```yaml
 repos:
   - repo: https://github.com/Amirhosseing/preflight
-    rev: v0.3.2
+    rev: v0.3.3
     hooks:
       - id: preflight
         args: [check, -adapter, goiabada, -path, ., -fail-on, error]
@@ -249,6 +256,8 @@ repos:
 gofmt -l .
 go vet ./...
 go test ./...
+go test ./internal/preflight -run='^$' -fuzz=FuzzFileAdapters -fuzztime=20s
+govulncheck ./...
 go build ./cmd/preflight
 docker build -t preflight-action .
 ```

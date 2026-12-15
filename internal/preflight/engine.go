@@ -23,6 +23,14 @@ type Adapter struct {
 }
 
 var adapters = map[string]Adapter{
+	"authentik": {
+		Name:            "authentik",
+		Description:     "authentik identity provider configuration (env / dotenv)",
+		Rules:           AuthentikRules(),
+		Check:           CheckAuthentik,
+		VerifiedVersion: "1ca4df54 (2026-12-15)",
+		SourceURL:       "https://github.com/goauthentik/authentik",
+	},
 	"goiabada": {
 		Name:            "goiabada",
 		Description:     "Goiabada auth server and admin console",

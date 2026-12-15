@@ -5,10 +5,11 @@ import "testing"
 func TestAdaptersRegistered(t *testing.T) {
 	t.Parallel()
 	names := AdapterNames()
-	if len(names) != 11 {
-		t.Fatalf("adapter names = %v, want eleven", names)
+	if len(names) != 12 {
+		t.Fatalf("adapter names = %v, want twelve", names)
 	}
 	want := map[string]int{
+		"authentik":    12,
 		"goiabada":     14,
 		"vaultwarden":  20,
 		"oauth2-proxy": 12,
