@@ -1,0 +1,11 @@
+# Trivy example
+
+This is a placeholder configuration that passes preflight's checks. Replace the
+secret values and paths with your deployment values before using it.
+
+```sh
+preflight check -adapter trivy -env-file .trivy.yaml
+```
+
+See [workflow.yml](workflow.yml) for a GitHub Actions workflow using
+`Amirhosseing/preflight@v0.3.2`.

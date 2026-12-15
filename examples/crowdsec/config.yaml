@@ -1,0 +1,18 @@
+common:
+  log_media: stdout
+  log_level: info
+  log_format: text
+prometheus:
+  enabled: true
+  level: full
+  listen_port: 6060
+pprof:
+  enabled: true
+  listen_port: 6092
+db_config:
+  type: sqlite
+  db_path: /var/lib/crowdsec/data/crowdsec.db
+api:
+  server:
+    listen_uri: 127.0.0.1:8080
+    log_level: info

@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/Amirhosseing/preflight/internal/preflight"
 )
 
 func validEnvContent() string {
@@ -217,5 +219,77 @@ func TestRunGithubSummary(t *testing.T) {
 	}
 	if !strings.Contains(string(raw), "## Preflight: `goiabada`") || !strings.Contains(string(raw), "goiabada/admin-console-secret") {
 		t.Fatalf("summary=%s", raw)
+	}
+}
+
+func TestRunBaselineGeneratorAndAuto(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	bad := filepath.Join(dir, "goiabada.env")
+	if err := os.WriteFile(bad, []byte(strings.Replace(validEnvContent(),
+		"GOIABADA_ADMINCONSOLE_OAUTH_CLIENT_SECRET="+strings.Repeat("aB3xY7pQ", 7)+"aB3x",
+		"GOIABADA_ADMINCONSOLE_OAUTH_CLIENT_SECRET=short", 1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	vw := filepath.Join(dir, "vaultwarden.env")
+	if err := os.WriteFile(vw, []byte("DOMAIN=vault.example.com\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	baselinePath := filepath.Join(dir, "baseline.json")
+	var out, errBuf bytes.Buffer
+	code := run([]string{"baseline", "-path", dir, "-adapter", "auto", "-expires", "2999-01-01", "-reason", "test", "-output", baselinePath}, &out, &errBuf)
+	if code != 0 {
+		t.Fatalf("baseline exit=%d stderr=%s", code, errBuf.String())
+	}
+	b, err := preflight.LoadBaseline(baselinePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(b.Entries) < 2 {
+		t.Fatalf("baseline entries=%+v, want at least two", b.Entries)
+	}
+	out.Reset()
+	errBuf.Reset()
+	code = run([]string{"check", "-path", dir, "-adapter", "auto", "-baseline", baselinePath, "-format", "sarif"}, &out, &errBuf)
+	if code != 0 {
+		t.Fatalf("auto check with baseline exit=%d stderr=%s stdout=%s", code, errBuf.String(), out.String())
+	}
+	if !strings.Contains(out.String(), `"version": "2.1.0"`) || !strings.Contains(out.String(), "goiabada/admin-console-secret") {
+		t.Fatalf("sarif output missing expected rules/results: %s", out.String())
+	}
+	out.Reset()
+	errBuf.Reset()
+	code = run([]string{"check", "-path", dir, "-adapter", "auto", "-fail-on", "none"}, &out, &errBuf)
+	if code != 0 || !strings.Contains(out.String(), "preflight auto:") || !strings.Contains(out.String(), "vaultwarden/domain") || !strings.Contains(out.String(), "goiabada/admin-console-secret") {
+		t.Fatalf("auto check exit=%d stdout=%s stderr=%s", code, out.String(), errBuf.String())
+	}
+	out.Reset()
+	code = run([]string{"baseline", "-env-file", bad, "-expires", "3000-01-01", "-days", "5"}, &out, &errBuf)
+	if code != 2 {
+		t.Fatalf("conflicting expiry flags exit=%d, want 2", code)
+	}
+}
+
+func TestRunGithubOutputs(t *testing.T) {
+	bad := writeEnv(t, strings.Replace(validEnvContent(),
+		"GOIABADA_ADMINCONSOLE_OAUTH_CLIENT_SECRET="+strings.Repeat("aB3xY7pQ", 7)+"aB3x",
+		"GOIABADA_ADMINCONSOLE_OAUTH_CLIENT_SECRET=short", 1))
+	outputPath := filepath.Join(t.TempDir(), "outputs")
+	sarifPath := filepath.Join(t.TempDir(), "out.sarif")
+	t.Setenv("GITHUB_OUTPUT", outputPath)
+	var out, errBuf bytes.Buffer
+	code := run([]string{"check", "-env-file", bad, "-github-output", "-sarif-output", sarifPath}, &out, &errBuf)
+	if code != 1 {
+		t.Fatalf("exit=%d, want 1", code)
+	}
+	raw, err := os.ReadFile(outputPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(raw)
+	for _, want := range []string{"findings=1", "errors=1", "warnings=0", "notes=0", "adapter=goiabada", "sarif-file=" + sarifPath} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("GITHUB_OUTPUT missing %q:\n%s", want, text)
+		}
 	}
 }

@@ -5,28 +5,52 @@
 Push a tag matching `v*`:
 
 ```sh
-git tag -a v0.3.0 -m "v0.3.0"
-git push origin v0.3.0
+git tag -a v0.3.2 -m "v0.3.2"
+git push origin v0.3.2
 ```
 
 The `.github/workflows/release.yml` workflow runs the tests, cross-compiles
-`linux`, `darwin`, and `windows` binaries for `amd64` and `arm64`, writes
-`SHA256SUMS`, creates the GitHub release if it does not exist, and uploads all
-artifacts to it.
+`linux`, `darwin`, and `windows` binaries for `amd64` and `arm64`, generates a
+CycloneDX SBOM (`sbom.cdx.json`), writes `SHA256SUMS`, creates the GitHub
+release if it does not exist, uploads all artifacts, and creates GitHub build
+provenance attestations.
+
+Verify a downloaded asset with:
+
+```sh
+sha256sum -c SHA256SUMS
+gh attestation verify preflight_0.3.2_linux_amd64 --repo Amirhosseing/preflight
+```
+
+The `.github/workflows/publish-image.yml` workflow also builds and pushes a
+multi-architecture container image:
+
+```sh
+docker pull ghcr.io/amirhosseing/preflight:v0.3.2
+```
 
 ## GitHub Marketplace
 
-GitHub Marketplace publishing is a one-time repository setting:
+GitHub Marketplace publishing is a repository setting that requires the web UI:
 
-1. Open the repository's **Releases** page and create or edit the release for
-   the tag (the release workflow creates it with generated notes).
+1. Open the repository's **Releases** page and edit the release for the tag.
 2. Check **Publish this Action to the GitHub Marketplace**.
-3. Select a primary category and accept the GitHub Marketplace Developer
-   Agreement, then publish.
+3. Choose categories (**Security** primary, **Code quality** secondary), accept
+   the GitHub Marketplace Developer Agreement if prompted, and publish.
 
-`action.yml` already provides the required `name`, `description`, `author`,
-`branding`, `inputs`, and Docker `runs` metadata. Future tags can reuse the
-same listing by updating the release notes.
+`action.yml` provides the required `name`, `description`, `author`, `branding`,
+`inputs`, `outputs`, and Docker `runs` metadata. New tags can update the same
+listing.
+
+## Upstream drift
+
+`.github/workflows/upstream-drift.yml` runs weekly and opens or updates an
+`upstream-drift` issue when an upstream product's default branch has moved past
+the commit recorded in `internal/preflight/engine.go`. Run it manually with:
+
+```sh
+GH_TOKEN=... python3 scripts/upstream_drift.py --dry-run
+```
 
 ## Manual fallback
 
@@ -35,5 +59,5 @@ If the workflow cannot publish, build and checksum locally:
 ```sh
 GOOS=linux GOARCH=amd64 go build -trimpath -o preflight ./cmd/preflight
 sha256sum preflight > SHA256SUMS
-gh release upload v0.3.0 dist/* --clobber
+gh release upload v0.3.2 dist/* --clobber
 ```

@@ -1,0 +1,42 @@
+name: Adapter request
+description: Request support for another self-hosted security product
+title: "adapter: "
+labels: ["adapter-request"]
+body:
+  - type: input
+    id: product
+    attributes:
+      label: Product and upstream repository
+      placeholder: https://github.com/org/project
+    validations:
+      required: true
+  - type: dropdown
+    id: format
+    attributes:
+      label: Configuration format
+      options:
+        - Environment variables / dotenv
+        - YAML
+        - HCL
+        - TOML
+        - JSON
+        - Helm values
+        - Multiple formats
+    validations:
+      required: true
+  - type: textarea
+    id: rules
+    attributes:
+      label: Runtime rules worth checking
+      description: Link to upstream validation code or describe failure modes the product rejects at startup.
+    validations:
+      required: true
+  - type: checkboxes
+    id: constraints
+    attributes:
+      label: Constraints
+      options:
+        - label: Rules can be verified from upstream source without network access
+          required: true
+        - label: This is a self-hosted security product
+          required: true

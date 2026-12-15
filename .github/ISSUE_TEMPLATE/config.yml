@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions and adapter discussion
+    url: https://github.com/Amirhosseing/preflight/discussions
+    about: Ask questions, share configurations, or discuss new adapters.
+  - name: Security vulnerability
+    url: https://github.com/Amirhosseing/preflight/security/advisories/new
+    about: Report vulnerabilities privately.

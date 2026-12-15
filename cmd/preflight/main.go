@@ -12,18 +12,19 @@ import (
 	"github.com/Amirhosseing/preflight/internal/preflight"
 )
 
-var version = "0.3.1"
+var version = "0.3.2"
 
 const usage = `preflight - runtime-aware configuration preflight
 
 Usage:
   preflight check [flags]
+  preflight baseline [flags]
   preflight rules [-adapter NAME] [-format text|json]
   preflight explain [-adapter NAME] RULE-ID
   preflight version
 
 Flags for check:
-  -adapter goiabada     configuration adapter (see "preflight rules")
+  -adapter goiabada     config adapter, or "auto" to detect from the path/env
   -path .               directory holding config, or a config file
   -env-file FILE        explicit dotenv/config file (overrides -path)
   -from-env             read the process environment instead of a file
@@ -32,7 +33,18 @@ Flags for check:
   -sarif-output FILE    also write a SARIF report to FILE
   -baseline FILE        suppress accepted findings from a JSON baseline
   -github-summary       append a Markdown summary to GITHUB_STEP_SUMMARY
+  -github-output        write findings/errors/warnings/notes to GITHUB_OUTPUT
   -fail-on error        exit 1 on findings at or above: error, warning, note, none
+
+Flags for baseline:
+  -adapter goiabada     config adapter, or "auto"
+  -path .               directory holding config, or a config file
+  -env-file FILE        explicit dotenv/config file (overrides -path)
+  -from-env             read the process environment instead of a file
+  -expires YYYY-MM-DD   baseline expiry date (default: 30 days from today)
+  -days N               days until expiry (default 30)
+  -reason TEXT          reason recorded on every baseline entry
+  -output FILE          write the baseline JSON to FILE instead of stdout
 
 Exit codes:
   0  no findings at or above -fail-on
@@ -63,6 +75,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return runRules(args[1:], stdout, stderr)
 	case "explain":
 		return runExplain(args[1:], stdout, stderr)
+	case "baseline":
+		return runBaseline(args[1:], stdout, stderr)
 	case "check":
 		return runCheck(args[1:], stdout, stderr)
 	default:
@@ -196,6 +210,87 @@ func runExplain(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
+func runReport(adapter, target string, fromEnv bool) (preflight.Report, []string, error) {
+	if adapter == "auto" {
+		return preflight.RunAuto(target, fromEnv)
+	}
+	report, err := preflight.Run(adapter, target, fromEnv)
+	if err != nil {
+		return preflight.Report{}, nil, err
+	}
+	return report, []string{adapter}, nil
+}
+
+func runBaseline(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("baseline", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	adapter := fs.String("adapter", "goiabada", "configuration adapter or auto")
+	path := fs.String("path", ".", "directory holding config, or a config file")
+	envFile := fs.String("env-file", "", "explicit dotenv/config file")
+	fromEnv := fs.Bool("from-env", false, "read the process environment instead of a file")
+	expires := fs.String("expires", "", "baseline expiry date YYYY-MM-DD")
+	days := fs.Int("days", 0, "days until expiry")
+	reason := fs.String("reason", "", "reason recorded on baseline entries")
+	output := fs.String("output", "", "write baseline JSON to this file")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if fs.NArg() != 0 {
+		fmt.Fprintf(stderr, "unexpected argument %q\n", fs.Arg(0))
+		return 2
+	}
+	if *expires != "" && *days != 0 {
+		fmt.Fprintln(stderr, "use either -expires or -days, not both")
+		return 2
+	}
+	var end time.Time
+	if *expires != "" {
+		parsed, err := time.Parse("2006-01-02", *expires)
+		if err != nil {
+			fmt.Fprintf(stderr, "invalid -expires %q: use YYYY-MM-DD\n", *expires)
+			return 2
+		}
+		end = parsed
+	} else {
+		d := *days
+		if d == 0 {
+			d = 30
+		}
+		if d < 1 {
+			fmt.Fprintln(stderr, "-days must be at least 1")
+			return 2
+		}
+		end = time.Now().AddDate(0, 0, d)
+	}
+	target := *path
+	if *envFile != "" {
+		target = *envFile
+	}
+	report, _, err := runReport(*adapter, target, *fromEnv)
+	if err != nil {
+		fmt.Fprintln(stderr, "preflight:", err)
+		return 2
+	}
+	baseline := preflight.GenerateBaseline(report.Findings, end, *reason)
+	raw, err := json.MarshalIndent(baseline, "", "  ")
+	if err != nil {
+		fmt.Fprintln(stderr, "preflight:", err)
+		return 2
+	}
+	raw = append(raw, '\n')
+	if *output == "" {
+		if _, err := stdout.Write(raw); err != nil {
+			fmt.Fprintln(stderr, "preflight:", err)
+			return 2
+		}
+	} else if err := os.WriteFile(*output, raw, 0o644); err != nil {
+		fmt.Fprintln(stderr, "preflight:", err)
+		return 2
+	}
+	fmt.Fprintf(stderr, "baseline: %d entries accepted until %s\n", len(baseline.Entries), end.Format("2006-01-02"))
+	return 0
+}
+
 func runCheck(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("check", flag.ContinueOnError)
 	fs.SetOutput(stderr)
@@ -208,6 +303,7 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 	sarifOutput := fs.String("sarif-output", "", "also write SARIF to this file")
 	baselineFile := fs.String("baseline", "", "JSON baseline of accepted findings with expiry")
 	githubSummary := fs.Bool("github-summary", false, "append a Markdown summary to GITHUB_STEP_SUMMARY")
+	githubOutput := fs.Bool("github-output", false, "write outputs to GITHUB_OUTPUT")
 	failOn := fs.String("fail-on", "error", "error, warning, note or none")
 	if err := fs.Parse(args); err != nil {
 		return 2
@@ -233,7 +329,7 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 	if *envFile != "" {
 		target = *envFile
 	}
-	report, err := preflight.Run(*adapter, target, *fromEnv)
+	report, adapterNames, err := runReport(*adapter, target, *fromEnv)
 	if err != nil {
 		fmt.Fprintln(stderr, "preflight:", err)
 		return 2
@@ -249,7 +345,7 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 
-	rules, rulesErr := preflight.Rules(*adapter)
+	rules, rulesErr := preflight.RulesFor(adapterNames)
 	var rendered []byte
 	switch *format {
 	case "text":
@@ -315,6 +411,32 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 				return 2
 			}
 			_, werr := f.Write(append(md, '\n'))
+			cerr := f.Close()
+			if werr != nil {
+				fmt.Fprintln(stderr, "preflight:", werr)
+				return 2
+			}
+			if cerr != nil {
+				fmt.Fprintln(stderr, "preflight:", cerr)
+				return 2
+			}
+		}
+	}
+
+	if *githubOutput {
+		if outputPath := os.Getenv("GITHUB_OUTPUT"); outputPath != "" {
+			s := report.Summarize()
+			lines := fmt.Sprintf("findings=%d\nerrors=%d\nwarnings=%d\nnotes=%d\nadapter=%s\n",
+				len(report.Findings), s.Errors, s.Warnings, s.Notes, *adapter)
+			if *sarifOutput != "" {
+				lines += "sarif-file=" + *sarifOutput + "\n"
+			}
+			f, err := os.OpenFile(outputPath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+			if err != nil {
+				fmt.Fprintln(stderr, "preflight:", err)
+				return 2
+			}
+			_, werr := f.WriteString(lines)
 			cerr := f.Close()
 			if werr != nil {
 				fmt.Fprintln(stderr, "preflight:", werr)

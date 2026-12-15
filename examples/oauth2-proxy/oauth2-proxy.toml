@@ -1,0 +1,7 @@
+provider = "google"
+client_id = "client-id"
+client_secret = "client-secret"
+cookie_secret = "0123456789abcdef0123456789abcdef"
+email_domains = ["*"]
+upstreams = ["http://127.0.0.1:8080"]
+redirect_url = "https://proxy.example.com/oauth2/callback"

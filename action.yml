@@ -1,5 +1,5 @@
 name: Preflight Security Config
-description: Validate self-hosted security stack configuration against the product's runtime rules
+description: "Validate self-hosted security stack configs: Vaultwarden, Keycloak, Authelia, Vault, Trivy, Falco, CrowdSec and more"
 author: Amir Ghasemi
 branding:
   icon: shield
@@ -38,6 +38,24 @@ inputs:
     description: Append a Markdown summary to the GitHub step summary
     required: false
     default: "true"
+  github-output:
+    description: Expose finding counts and the SARIF path as Action outputs
+    required: false
+    default: "true"
+
+outputs:
+  findings:
+    description: Number of remaining findings after baseline suppression
+  errors:
+    description: Number of error-severity findings
+  warnings:
+    description: Number of warning-severity findings
+  notes:
+    description: Number of note-severity findings
+  adapter:
+    description: Adapter used for the check (or "auto")
+  sarif-file:
+    description: Path to the SARIF report written by the Action
 
 runs:
   using: docker
@@ -52,3 +70,4 @@ runs:
     - -fail-on=${{ inputs.fail-on }}
     - -sarif-output=${{ inputs.sarif-output }}
     - -github-summary=${{ inputs.github-summary }}
+    - -github-output=${{ inputs.github-output }}

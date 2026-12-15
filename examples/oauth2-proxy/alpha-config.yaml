@@ -1,0 +1,17 @@
+providers:
+  - id: google
+    provider: google
+    clientID: client-id
+    clientSecret: client-secret
+upstreamConfig:
+  upstreams:
+    - id: app
+      path: /
+      uri: http://127.0.0.1:8080
+server:
+  secureBindAddress: ":443"
+  tls:
+    cert:
+      value: Y2VydA==
+    key:
+      value: a2V5

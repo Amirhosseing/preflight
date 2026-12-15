@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 )
@@ -84,6 +85,34 @@ func (b *Baseline) Apply(findings []Finding, now time.Time) (remaining []Finding
 		remaining = append(remaining, f)
 	}
 	return remaining, suppressed, expired
+}
+
+// GenerateBaseline builds a baseline accepting every finding until expires.
+// Findings with the same rule and file share one entry.
+func GenerateBaseline(findings []Finding, expires time.Time, reason string) Baseline {
+	date := expires.Format("2006-01-02")
+	seen := map[string]bool{}
+	var entries []BaselineEntry
+	for _, f := range findings {
+		key := f.RuleID + "\x00" + f.File
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		entries = append(entries, BaselineEntry{
+			RuleID:  f.RuleID,
+			File:    filepath.ToSlash(f.File),
+			Expires: date,
+			Reason:  reason,
+		})
+	}
+	sort.Slice(entries, func(i, j int) bool {
+		if entries[i].RuleID != entries[j].RuleID {
+			return entries[i].RuleID < entries[j].RuleID
+		}
+		return entries[i].File < entries[j].File
+	})
+	return Baseline{Entries: entries}
 }
 
 func baselineFileMatch(pattern, finding string) bool {

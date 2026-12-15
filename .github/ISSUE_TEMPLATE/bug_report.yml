@@ -1,0 +1,56 @@
+name: Bug report
+description: Report a crash, wrong finding, or reporting problem
+title: "bug: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not paste real secrets or production credentials. Redact values or use a synthetic fixture.
+        For security vulnerabilities, use private vulnerability reporting from the Security tab instead.
+  - type: dropdown
+    id: adapter
+    attributes:
+      label: Adapter
+      options:
+        - goiabada
+        - vaultwarden
+        - oauth2-proxy
+        - keycloak
+        - authelia
+        - vault
+        - openbao
+        - tetragon
+        - falco
+        - trivy
+        - crowdsec
+        - auto
+        - other / not adapter-specific
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Preflight version
+      placeholder: v0.3.2 or commit SHA
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction
+      description: Command and minimal redacted configuration
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected and observed behavior
+    validations:
+      required: true
+  - type: input
+    id: upstream
+    attributes:
+      label: Product version (optional)
+      placeholder: e.g. Vaultwarden 1.34

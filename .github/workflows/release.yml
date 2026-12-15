@@ -7,6 +7,8 @@ on:
 
 permissions:
   contents: write
+  id-token: write
+  attestations: write
 
 jobs:
   release:
@@ -35,10 +37,19 @@ jobs:
                 -o "$out" ./cmd/preflight
             done
           done
+      - name: Generate CycloneDX SBOM
+        env:
+          PREFLIGHT_VERSION: ${{ github.ref_name }}
+        run: |
+          python3 scripts/sbom.py > dist/sbom.cdx.json
       - name: Generate checksums
         run: |
           cd dist
           sha256sum * > SHA256SUMS
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: "dist/*"
       - name: Publish GitHub release assets
         env:
           GH_TOKEN: ${{ github.token }}

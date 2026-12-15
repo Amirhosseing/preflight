@@ -1,0 +1,25 @@
+name: Preflight Security Config
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Amirhosseing/preflight@v0.3.2
+        with:
+          adapter: goiabada
+          path: examples/goiabada
+          fail-on: error
+          sarif-output: preflight.sarif
+      - uses: github/codeql-action/upload-sarif@v3
+        if: always()
+        with:
+          sarif_file: preflight.sarif
