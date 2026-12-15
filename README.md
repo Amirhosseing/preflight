@@ -1,4 +1,6 @@
-﻿# preflight
+﻿# Preflight Security Config
+
+[![GitHub Marketplace](https://img.shields.io/badge/Marketplace-Preflight%20Security%20Config-blue?logo=github)](https://github.com/marketplace/actions/preflight-security-config)
 
 Runtime-aware configuration preflight for self-hosted security stacks.
 
