@@ -38,6 +38,14 @@ curl -fsSL https://raw.githubusercontent.com/Amirhosseing/preflight/main/scripts
 
 # install script (Windows PowerShell)
 irm https://raw.githubusercontent.com/Amirhosseing/preflight/main/scripts/install.ps1 | iex
+
+# Homebrew (macOS / Linux; the repo is also a tap)
+brew tap Amirhosseing/preflight https://github.com/Amirhosseing/preflight
+brew install preflight
+
+# Scoop (Windows; the repo is also a bucket)
+scoop bucket add preflight https://github.com/Amirhosseing/preflight
+scoop install preflight
 ```
 
 Check the goiabada `.env` in the current directory (the default adapter):
@@ -229,6 +237,8 @@ repos:
 ## Examples and docs
 
 - Per-adapter examples and workflow snippets: [`examples/`](examples/)
+- CI and Kubernetes templates: [docs/ci-templates.md](docs/ci-templates.md)
+- Homebrew/Scoop manifests: [packaging/README.md](packaging/README.md)
 - Full check catalog with upstream references: [docs/checks.md](docs/checks.md)
 - Comparison with schema validators: [docs/comparison.md](docs/comparison.md)
 - Launch and community post drafts: [docs/announcements.md](docs/announcements.md)
