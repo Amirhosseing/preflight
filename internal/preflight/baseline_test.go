@@ -1,7 +1,6 @@
 package preflight
 
 import (
-	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -67,7 +66,7 @@ func TestBaselineApplyExpiryAndMatching(t *testing.T) {
 func TestGenerateBaselineDeduplicatesRuleAndFile(t *testing.T) {
 	t.Parallel()
 	findings := []Finding{
-		{RuleID: "a/two", File: "dir\\.env", Message: "one"},
+		{RuleID: "a/two", File: filepath.Join("dir", ".env"), Message: "one"},
 		{RuleID: "a/one", File: ".env", Message: "one"},
 		{RuleID: "a/one", File: ".env", Message: "two"},
 	}
