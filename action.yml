@@ -59,7 +59,7 @@ inputs:
     required: false
     default: "false"
   since:
-    description: Git ref for changed-only (default: working tree)
+    description: "Git ref for changed-only (default: working tree)"
     required: false
     default: ""
 

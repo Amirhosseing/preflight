@@ -5,8 +5,8 @@
 Push a tag matching `v*`:
 
 ```sh
-git tag -a v0.4.0 -m "v0.4.0"
-git push origin v0.4.0
+git tag -a v0.4.1 -m "v0.4.1"
+git push origin v0.4.1
 ```
 
 The `.github/workflows/release.yml` workflow runs the tests, cross-compiles
@@ -30,7 +30,7 @@ The `.github/workflows/publish-image.yml` workflow also builds and pushes a
 multi-architecture container image with build provenance and SBOM attestations:
 
 ```sh
-docker pull ghcr.io/amirhosseing/preflight:v0.4.0
+docker pull ghcr.io/amirhosseing/preflight:v0.4.1
 ```
 
 The `.github/workflows/pages.yml` workflow builds `site/rules.json` from
@@ -67,5 +67,5 @@ If the workflow cannot publish, build and checksum locally:
 ```sh
 GOOS=linux GOARCH=amd64 go build -trimpath -o preflight ./cmd/preflight
 sha256sum preflight > SHA256SUMS
-gh release upload v0.4.0 dist/* --clobber
+gh release upload v0.4.1 dist/* --clobber
 ```

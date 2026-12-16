@@ -28,10 +28,10 @@ Requires Go 1.27.5+ to build from source, or Docker for the action.
 
 ```sh
 # Go install
-go install github.com/Amirhosseing/preflight/cmd/preflight@v0.4.0
+go install github.com/Amirhosseing/preflight/cmd/preflight@v0.4.1
 
 # Docker
-docker run --rm -v "$PWD:/config:ro" ghcr.io/amirhosseing/preflight:v0.4.0 \
+docker run --rm -v "$PWD:/config:ro" ghcr.io/amirhosseing/preflight:v0.4.1 \
   check -adapter vaultwarden -path /config
 
 # install script (Linux/macOS)
@@ -239,7 +239,7 @@ documentation link.
 
 ## GitHub Action
 
-Use `@v0` for the latest 0.x release, or pin an exact tag such as `@v0.4.0`.
+Use `@v0` for the latest 0.x release, or pin an exact tag such as `@v0.4.1`.
 Docker action (Linux runners):
 
 ```yaml
@@ -317,7 +317,7 @@ sha256sum -c SHA256SUMS --ignore-missing
 ```yaml
 repos:
   - repo: https://github.com/Amirhosseing/preflight
-    rev: v0.4.0
+    rev: v0.4.1
     hooks:
       - id: preflight
         args: [check, -adapter, goiabada, -path, ., -fail-on, error]

@@ -8,4 +8,4 @@ preflight check -adapter openbao -env-file openbao.hcl
 ```
 
 See [workflow.yml](workflow.yml) for a GitHub Actions workflow using
-`Amirhosseing/preflight@v0.4.0`.
+`Amirhosseing/preflight@v0.4.1`.

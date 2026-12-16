@@ -46,6 +46,22 @@ inputs:
     description: Emit inline GitHub Actions annotations
     required: false
     default: "true"
+  allow-empty:
+    description: Succeed when no configuration is found
+    required: false
+    default: "false"
+  exclude:
+    description: Comma-separated path globs to skip
+    required: false
+    default: ""
+  changed-only:
+    description: Only scan files changed in git
+    required: false
+    default: "false"
+  since:
+    description: "Git ref for changed-only (default: working tree)"
+    required: false
+    default: ""
   comment:
     description: Post or update a sticky pull request comment with the report
     required: false
@@ -119,6 +135,10 @@ runs:
         INPUT_GITHUB_SUMMARY: ${{ inputs.github-summary }}
         INPUT_GITHUB_OUTPUT: ${{ inputs.github-output }}
         INPUT_ANNOTATIONS: ${{ inputs.annotations }}
+        INPUT_ALLOW_EMPTY: ${{ inputs.allow-empty }}
+        INPUT_EXCLUDE: ${{ inputs.exclude }}
+        INPUT_CHANGED_ONLY: ${{ inputs.changed-only }}
+        INPUT_SINCE: ${{ inputs.since }}
       run: |
         set -uo pipefail
         report="$RUNNER_TEMP/preflight-report.md"
@@ -128,6 +148,10 @@ runs:
         if [ -n "${INPUT_BASELINE:-}" ]; then args+=(-baseline "${INPUT_BASELINE:-}"); fi
         if [ -n "${INPUT_SARIF_OUTPUT:-}" ]; then args+=(-sarif-output "${INPUT_SARIF_OUTPUT:-}"); fi
         if [ "$INPUT_ANNOTATIONS" = "true" ]; then args+=(-annotations); fi
+        if [ "$INPUT_ALLOW_EMPTY" = "true" ]; then args+=(-allow-empty); fi
+        if [ -n "${INPUT_EXCLUDE:-}" ]; then args+=(-exclude "$INPUT_EXCLUDE"); fi
+        if [ "$INPUT_CHANGED_ONLY" = "true" ]; then args+=(-changed-only); fi
+        if [ -n "${INPUT_SINCE:-}" ]; then args+=(-since "$INPUT_SINCE"); fi
         if [ "$INPUT_GITHUB_SUMMARY" = "true" ]; then args+=(-github-summary); fi
         if [ "$INPUT_GITHUB_OUTPUT" = "true" ]; then args+=(-github-output); fi
         preflight "${args[@]}" > "$report"
