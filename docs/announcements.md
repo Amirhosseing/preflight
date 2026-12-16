@@ -104,6 +104,18 @@ GitHub Marketplace: https://github.com/marketplace/actions/preflight-security-co
   configs before `helm upgrade` or CI: Tetragon Helm values, Falco engine and
   drops, Trivy scanners/formats, CrowdSec database/API TLS.”
 
+## Companion launch: Agent Preflight
+
+Agent Preflight is the companion project for AI coding agents and MCP servers:
+offline configuration checks with no network, no MCP server launch and no hook
+execution. It covers Claude Code/Desktop, Cursor, VS Code, Codex, Gemini CLI and
+Cline/Windsurf.
+
+- Repository: https://github.com/Amirhosseing/agent-preflight
+- Docs: https://amirhosseing.github.io/agent-preflight/
+- Demo: https://github.com/Amirhosseing/agent-preflight-demo
+- Announcement: https://github.com/Amirhosseing/agent-preflight/discussions/2
+
 ## Maintainer outreach template
 
 Hi <maintainer>,
