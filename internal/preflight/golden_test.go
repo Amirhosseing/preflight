@@ -112,6 +112,17 @@ func TestSecretRedactionAcrossRenderedFormats(t *testing.T) {
 			},
 			Lines: map[string]int{},
 		},
+		"zitadel": {
+			File: ".env",
+			Values: map[string]string{
+				zitExternalDomain: "https://bad.example.com/path",
+				zitPGPassword:     sentinel,
+				zitExternalSecure: "maybe",
+				zitTLSEnabled:     "maybe",
+				zitRedisEnabled:   "maybe",
+			},
+			Lines: map[string]int{},
+		},
 		"goiabada": {
 			File: ".env",
 			Values: map[string]string{
@@ -245,6 +256,8 @@ func adapterCheck(adapter string, env Env) []Finding {
 	switch adapter {
 	case "authentik":
 		return CheckAuthentik(env)
+	case "zitadel":
+		return CheckZitadel(env)
 	case "goiabada":
 		return CheckGoiabada(env)
 	case "vaultwarden":

@@ -8,18 +8,20 @@ Run `preflight rules` or `preflight rules -adapter <name>` to print this catalog
 
 | Adapter | Interface | Rules | Verified against |
 | --- | --- | --- | --- |
-| `authentik` | env / dotenv | 12 | 1ca4df54 (2026-12-15) |
+| `authentik` | env / dotenv | 12 | 1a602520 (2026-12-16) |
 | `authelia` | config file | 7 | 4cdd4e8 (2026-12-13) |
 | `crowdsec` | config file | 5 | 8a7a177 (2026-12-04) |
+| `dex` | config file | 8 | 68029d97 (2026-12-11) |
 | `falco` | config file | 6 | 7b0da58 (2026-08-21) |
-| `goiabada` | env / dotenv | 14 | d1cd6a92 (2026-12-14) |
-| `keycloak` | env / dotenv | 9 | e6b2070 (2026-12-15) |
+| `goiabada` | env / dotenv | 14 | fe303118 (2026-12-16) |
+| `keycloak` | env / dotenv | 9 | 3243e138 (2026-12-16) |
 | `oauth2-proxy` | env, TOML, alpha YAML | 12 | b5f2ba9 (2026-12-01) |
 | `openbao` | config file | 6 | ea93649 (2026-12-11) |
-| `tetragon` | config file | 4 | 66b6931 (2026-12-14) |
+| `tetragon` | config file | 4 | 9e51bbab (2026-12-16) |
 | `trivy` | config file | 6 | 70629ab (2026-12-15) |
 | `vault` | config file | 6 | 1dbd3f2 (2026-12-04) |
 | `vaultwarden` | env / dotenv | 20 | d181d2a (2026-12-13) |
+| `zitadel` | env / dotenv | 6 | a46a6e07 (2026-12-16) |
 
 Environment-based adapters read a dotenv file (`.env`, `<adapter>.env`, `goiabada.env`, `.env.local` in `-path`, or an explicit `-env-file`) or the process environment with `-from-env`. File-based adapters read the config file passed in `-path`/`-env-file` or a default filename in a directory. Relative certificate and secret paths are resolved from the directory containing the config file.
 
@@ -31,7 +33,7 @@ Environment-based adapters read a dotenv file (`.env`, `<adapter>.env`, `goiabad
 
 ## authentik
 
-authentik identity provider configuration (env / dotenv). Verified against `1ca4df54 (2026-12-15)` (https://github.com/goauthentik/authentik).
+authentik identity provider configuration (env / dotenv). Verified against `1a602520 (2026-12-16)` (https://github.com/goauthentik/authentik).
 
 Reads `AUTHENTIK_*` environment variables from a dotenv file or the process environment. Rules mirror authentik's Django settings, config loader and documented bootstrap settings. Values using authentik's `env://` or `file://` URI syntax are treated as opaque when they cannot be resolved offline.
 
@@ -263,6 +265,84 @@ Prometheus level must be none, aggregated or full; Prometheus and pprof listen p
 
 **Reference:** pkg/metrics/metrics.go; pkg/csconfig/config.go
 
+## dex
+
+Dex OIDC identity provider configuration (YAML). Verified against `68029d97 (2026-12-11)` (https://github.com/dexidp/dex).
+
+Reads a Dex YAML configuration file (`config.yaml`). Relative TLS certificate paths are resolved from the config file directory. Network checks such as connector or storage reachability are not performed.
+
+### `dex/issuer`
+
+**Severity:** error  
+**Title:** Issuer is a valid absolute URL
+
+dex requires issuer in the config file and uses it as the canonical OIDC issuer URL; it must be an absolute http(s) URL with a host and no query or fragment. Plain http is warned about.
+
+**Reference:** cmd/dex/config.go Config.Validate; server/oauth2 IssuerURL
+
+### `dex/storage`
+
+**Severity:** error  
+**Title:** Storage type and configuration are valid
+
+storage.type must be etcd, kubernetes, memory, sqlite3, postgres or mysql and storage.config must be present; sqlite3 needs a file, PostgreSQL/MySQL need host, port, database and user, and etcd needs at least one endpoint.
+
+**Reference:** cmd/dex/config.go Config.Validate, storages map and Storage.UnmarshalJSON
+
+### `dex/web`
+
+**Severity:** error  
+**Title:** Web listener and TLS certificate pair are valid
+
+dex needs web.http or web.https to listen; when web.https is set web.tlsCert and web.tlsKey are required, must exist and form a loadable pair.
+
+**Reference:** cmd/dex/config.go Config.Validate Web fields; server/config.go WebConfig
+
+### `dex/tls-options`
+
+**Severity:** error  
+**Title:** TLS versions, ciphers and curves are supported
+
+web and gRPC TLS version bounds must be 1.2 or 1.3 with min <= max; web.tlsCiphers and web.tlsCurvePreferences must use names supported by Go's crypto/tls.
+
+**Reference:** cmd/dex/config.go Config.Validate, parseCipherSuites, parseCurvePreferences
+
+### `dex/grpc`
+
+**Severity:** error  
+**Title:** gRPC listener and TLS settings are consistent
+
+gRPC TLS cert and key must be set together, require grpc.addr, client CA needs a server cert, and grpc.addr must differ from the web listeners.
+
+**Reference:** cmd/dex/config.go Config.Validate GRPC fields
+
+### `dex/oauth2`
+
+**Severity:** error  
+**Title:** OAuth2 grants, response types and PKCE are valid
+
+oauth2.grantTypes and responseTypes must be supported values, the password grant needs oauth2.passwordConnector, and PKCE challenge methods may only be S256 or plain.
+
+**Reference:** cmd/dex/config.go OAuth2; server/config.go supportedTypes and PKCE validation
+
+### `dex/clients`
+
+**Severity:** error  
+**Title:** Static clients have valid identifiers and redirect URIs
+
+Each staticClients entry needs a unique id or idEnv, a secret or secretEnv unless public, and redirect URIs that are relative paths or absolute http(s) URLs.
+
+**Reference:** storage/storage.go Client; cmd/dex/config.go staticClient validation
+
+### `dex/connectors`
+
+**Severity:** error  
+**Title:** Connectors have unique IDs and types
+
+Every connectors entry needs a non-empty type and a unique id; duplicate or missing connector IDs make the Dex configuration ambiguous or fail startup.
+
+**Reference:** cmd/dex/config.go Connector; server connector initialization
+
 ## falco
 
 Falco runtime security configuration (YAML). Verified against `7b0da58 (2026-08-21)` (https://github.com/falcosecurity/falco).
@@ -325,7 +405,7 @@ actions entries must be ignore, log, alert or exit; ignore cannot be combined wi
 
 ## goiabada
 
-Goiabada auth server and admin console. Verified against `d1cd6a92 (2026-12-14)` (https://github.com/leodip/goiabada).
+Goiabada auth server and admin console. Verified against `fe303118 (2026-12-16)` (https://github.com/leodip/goiabada).
 
 Reads `GOIABADA_*` variables from a dotenv file or the process environment. Checks cover both `goiabada-authserver` and `goiabada-adminconsole`. The weak client secret rule is an additional security hardening check layered on the format rule.
 
@@ -336,7 +416,7 @@ Reads `GOIABADA_*` variables from a dotenv file or the process environment. Chec
 
 The secret must be 60 to 255 characters, each an ASCII letter, digit, '-', '_' or '.', as the auth server's Admin API and recovery action require.
 
-**Reference:** adminconsole/internal/config; authserver client secret validation
+**Reference:** adminconsole/cmd/goiabada-adminconsole/client_secret_check.go; authserver client secret validation
 
 ### `goiabada/weak-client-secret`
 
@@ -457,7 +537,7 @@ GOIABADA_ADMINCONSOLE_INTERNAL_CA_FILE, when set, is read at startup and must be
 
 ## keycloak
 
-Keycloak identity and access management server (env). Verified against `e6b2070 (2026-12-15)` (https://github.com/keycloak/keycloak).
+Keycloak identity and access management server (env). Verified against `3243e138 (2026-12-16)` (https://github.com/keycloak/keycloak).
 
 Reads `KC_*` environment variables from a dotenv file or the process environment. Rules mirror Keycloak's Quarkus config options and hostname/proxy property mappers.
 
@@ -718,7 +798,7 @@ Boolean settings must be booleans; disable_mlock=true is reported as a security 
 
 ## tetragon
 
-Cilium Tetragon Helm values (YAML). Verified against `66b6931 (2026-12-14)` (https://github.com/cilium/tetragon).
+Cilium Tetragon Helm values (YAML). Verified against `9e51bbab (2026-12-16)` (https://github.com/cilium/tetragon).
 
 Reads Tetragon Helm chart values YAML (the `tetragon` section). Rules mirror chart template fail conditions and daemon option validation.
 
@@ -1064,3 +1144,62 @@ EXPERIMENTAL_CLIENT_FEATURE_FLAGS entries must be in the product's SUPPORTED_FEA
 
 **Reference:** src/config.rs SUPPORTED_FEATURE_FLAGS
 
+## zitadel
+
+ZITADEL identity platform configuration (env / dotenv). Verified against `a46a6e07 (2026-12-16)` (https://github.com/zitadel/zitadel).
+
+Reads `ZITADEL_*` environment variables from a dotenv file or the process environment. Rules mirror ZITADEL's defaults and startup validation for external access, TLS, PostgreSQL, telemetry exporters and Redis cache.
+
+### `zitadel/external-access`
+
+**Severity:** error  
+**Title:** External domain, ports and scheme are valid
+
+ZITADEL_PORT and ZITADEL_EXTERNALPORT must be valid TCP ports; ZITADEL_EXTERNALDOMAIN must be a bare hostname or IP (no scheme or path); invalid booleans fail config loading and plain HTTP is warned about.
+
+**Reference:** cmd/defaults.yaml Port, ExternalPort, ExternalDomain, ExternalSecure; cmd/start/start.go listen and BuildHTTP
+
+### `zitadel/tls`
+
+**Severity:** error  
+**Title:** TLS certificate and key settings are usable
+
+When ZITADEL_TLS_ENABLED is true, a certificate and private key must be supplied via path or content; a path must exist and a path pair must load; supplying only one half of the pair is an error.
+
+**Reference:** cmd/defaults.yaml TLS; cmd/tls; cmd/start/start.go config.TLS.Config()
+
+### `zitadel/database`
+
+**Severity:** error  
+**Title:** PostgreSQL connection settings are valid
+
+ZITADEL_DATABASE_POSTGRES_DSN must be a postgres(ql) URL with a host; otherwise host, port, database, user and password are needed, pool sizes must be positive and MaxIdleConns cannot exceed MaxOpenConns.
+
+**Reference:** cmd/defaults.yaml Database.postgres; internal/database Connect
+
+### `zitadel/database-tls`
+
+**Severity:** error  
+**Title:** PostgreSQL TLS options are consistent
+
+The PostgreSQL SSL mode must be one of disable, allow, prefer, require, verify-ca or verify-full; verify modes require a root certificate; client cert and key must be set together.
+
+**Reference:** cmd/defaults.yaml Database.postgres.User.SSL; pgx/libpq sslmode
+
+### `zitadel/instrumentation`
+
+**Severity:** error  
+**Title:** Telemetry exporters and log settings are supported
+
+Trace, metric and log exporter types must be documented values; grpc/http exporters need an endpoint; google exporters need a project id; log format and level must be supported.
+
+**Reference:** cmd/defaults.yaml Instrumentation; internal/telemetry initialization
+
+### `zitadel/caches`
+
+**Severity:** error  
+**Title:** Redis cache connection settings are usable
+
+When the Redis cache connector is enabled, either a redis:// or rediss:// URL with a host or an Addr must be configured.
+
+**Reference:** cmd/defaults.yaml Caches.Connectors.Redis; internal/cache redis connector

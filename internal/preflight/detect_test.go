@@ -13,6 +13,8 @@ func TestDetectFixtures(t *testing.T) {
 		file    string
 	}{
 		{"authentik", "valid.env"},
+		{"dex", "valid.yaml"},
+		{"zitadel", "valid.env"},
 		{"goiabada", "valid.env"},
 		{"vaultwarden", "valid.env"},
 		{"keycloak", "valid.env"},
@@ -104,6 +106,43 @@ func TestDetectMultiAdapterEnvFile(t *testing.T) {
 	}
 	if len(names) != 3 || names[0] != "goiabada" || names[1] != "keycloak" || names[2] != "vaultwarden" {
 		t.Fatalf("names=%v", names)
+	}
+}
+
+func TestDetectMultiDocumentAndKubernetesYAML(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	multi := filepath.Join(dir, "bundle.yaml")
+	multiContent := "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: unrelated\ndata:\n  readme: hello\n---\nissuer: https://dex.example.com\nstorage:\n  type: memory\nweb:\n  http: 0.0.0.0:5556\n"
+	if err := os.WriteFile(multi, []byte(multiContent), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	dets, err := Detect(multi, false)
+	if err != nil || len(dets) != 1 || dets[0].Adapter != "dex" {
+		t.Fatalf("multi-document detections=%+v err=%v", dets, err)
+	}
+
+	cm := filepath.Join(dir, "configmap.yaml")
+	cmContent := "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: falco-config\ndata:\n  falco.yaml: |\n    engine:\n      kind: modern_ebpf\n    rules_files:\n      - /etc/falco/falco_rules.yaml\n"
+	if err := os.WriteFile(cm, []byte(cmContent), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	dets, err = Detect(cm, false)
+	if err != nil || len(dets) != 1 || dets[0].Adapter != "falco" {
+		t.Fatalf("ConfigMap detections=%+v err=%v", dets, err)
+	}
+}
+
+func TestDetectEnvExampleFile(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), ".env.example")
+	content := "DOMAIN=https://vault.example.com\nADMIN_TOKEN=plaintext\nSIGNUPS_ALLOWED=false\n"
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	dets, err := Detect(path, false)
+	if err != nil || len(dets) != 1 || dets[0].Adapter != "vaultwarden" {
+		t.Fatalf("env.example detections=%+v err=%v", dets, err)
 	}
 }
 

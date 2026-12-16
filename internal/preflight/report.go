@@ -113,10 +113,10 @@ func WriteJUnit(w io.Writer, r Report, rules []Rule) error {
 		byRule[f.RuleID] = append(byRule[f.RuleID], f)
 	}
 	var body strings.Builder
-	tests, failures := 0, 0
+	tests := 0
+	failures := 0
 	seen := map[string]bool{}
-	var emit func(ruleID string, fs []Finding)
-	emit = func(ruleID string, fs []Finding) {
+	emit := func(ruleID string, fs []Finding) {
 		seen[ruleID] = true
 		if len(fs) == 0 {
 			tests++

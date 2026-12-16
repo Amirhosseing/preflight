@@ -163,12 +163,3 @@ func yamlFloat(v any) (float64, bool) {
 	}
 	return 0, false
 }
-
-func yamlOptionalFloat(root map[string]any, path ...string) (float64, bool) {
-	v, ok := yamlGet(root, path...)
-	if !ok || v == nil {
-		return 0, false
-	}
-	f, ok := yamlFloat(v)
-	return f, ok
-}

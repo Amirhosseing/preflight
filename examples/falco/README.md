@@ -8,4 +8,4 @@ preflight check -adapter falco -env-file falco.yaml
 ```
 
 See [workflow.yml](workflow.yml) for a GitHub Actions workflow using
-`Amirhosseing/preflight@v0.3.3`.
+`Amirhosseing/preflight@v0.3.4`.

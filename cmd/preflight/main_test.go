@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Amirhosseing/preflight/internal/preflight"
 )
@@ -294,6 +295,24 @@ func TestRunGithubOutputs(t *testing.T) {
 	}
 }
 
+func TestRunCodeClimateFormat(t *testing.T) {
+	bad := writeEnv(t, strings.Replace(validEnvContent(),
+		"GOIABADA_ADMINCONSOLE_OAUTH_CLIENT_SECRET="+strings.Repeat("aB3xY7pQ", 7)+"aB3x",
+		"GOIABADA_ADMINCONSOLE_OAUTH_CLIENT_SECRET=short", 1))
+	var out, errBuf bytes.Buffer
+	code := run([]string{"check", "-env-file", bad, "-format", "codeclimate", "-fail-on", "none"}, &out, &errBuf)
+	if code != 0 {
+		t.Fatalf("exit=%d stderr=%s", code, errBuf.String())
+	}
+	var issues []map[string]any
+	if err := json.Unmarshal(out.Bytes(), &issues); err != nil {
+		t.Fatalf("invalid codeclimate JSON: %v\n%s", err, out.String())
+	}
+	if len(issues) != 1 || issues[0]["check_name"] != "goiabada/admin-console-secret" {
+		t.Fatalf("issues=%v", issues)
+	}
+}
+
 func TestRunGitHubAnnotations(t *testing.T) {
 	bad := writeEnv(t, strings.Replace(validEnvContent(),
 		"GOIABADA_ADMINCONSOLE_OAUTH_CLIENT_SECRET="+strings.Repeat("aB3xY7pQ", 7)+"aB3x",
@@ -305,5 +324,60 @@ func TestRunGitHubAnnotations(t *testing.T) {
 	}
 	if !strings.Contains(errBuf.String(), "::error file=") || !strings.Contains(errBuf.String(), "title=preflight goiabada/") {
 		t.Fatalf("missing annotation in stderr: %s", errBuf.String())
+	}
+}
+
+func TestRunBaselinePrune(t *testing.T) {
+	dir := t.TempDir()
+	basePath := filepath.Join(dir, "baseline.json")
+	outPath := filepath.Join(dir, "pruned.json")
+	content := `{"entries":[
+		{"rule_id":"a/expired","expires":"2000-01-01","reason":"old"},
+		{"rule_id":"a/active","file":".env","expires":"2999-01-01","reason":"keep"}
+	]}`
+	if err := os.WriteFile(basePath, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out, errBuf bytes.Buffer
+	code := run([]string{"baseline", "-prune", basePath, "-output", outPath}, &out, &errBuf)
+	if code != 0 {
+		t.Fatalf("exit=%d stderr=%s", code, errBuf.String())
+	}
+	raw, err := os.ReadFile(outPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var b preflight.Baseline
+	if err := json.Unmarshal(raw, &b); err != nil {
+		t.Fatal(err)
+	}
+	if len(b.Entries) != 1 || b.Entries[0].RuleID != "a/active" || b.Entries[0].Reason != "keep" {
+		t.Fatalf("pruned entries=%+v", b.Entries)
+	}
+	if !strings.Contains(errBuf.String(), "pruned 1 expired entries, 1 remaining") {
+		t.Fatalf("stderr=%s", errBuf.String())
+	}
+}
+
+func TestRunCheckWarnDays(t *testing.T) {
+	envFile := writeEnv(t, validEnvContent())
+	basePath := filepath.Join(t.TempDir(), "baseline.json")
+	expires := time.Now().AddDate(0, 0, 3).Format("2006-01-02")
+	content := `{"entries":[{"rule_id":"goiabada/admin-email","expires":"` + expires + `"}]}`
+	if err := os.WriteFile(basePath, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out, errBuf bytes.Buffer
+	code := run([]string{"check", "-env-file", envFile, "-baseline", basePath, "-warn-days", "7"}, &out, &errBuf)
+	if code != 0 {
+		t.Fatalf("exit=%d stderr=%s", code, errBuf.String())
+	}
+	if !strings.Contains(errBuf.String(), "baseline entry expiring soon: goiabada/admin-email (expires "+expires+")") {
+		t.Fatalf("missing expiry warning: %s", errBuf.String())
+	}
+	var out2, err2 bytes.Buffer
+	code = run([]string{"check", "-env-file", envFile, "-warn-days", "-1"}, &out2, &err2)
+	if code != 2 {
+		t.Fatalf("negative warn-days exit=%d, want 2", code)
 	}
 }

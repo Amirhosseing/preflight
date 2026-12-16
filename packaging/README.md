@@ -25,7 +25,14 @@ supports both `64bit` and `arm64` Windows releases.
 
 ## Updating for a new release
 
-Update the version, URLs, and `sha256`/`hash` values using the release's
-`SHA256SUMS` asset, then run the formula's `brew test` or `scoop checkver`
-workflow. The manual install scripts in `scripts/install.sh` and
-`scripts/install.ps1` remain available as a fallback.
+The release workflow runs `scripts/update_packaging.py --version <ver> --sums dist/SHA256SUMS`
+after publishing the GitHub release and commits the refreshed formula and
+bucket manifest back to `main`. To update manually:
+
+```sh
+python3 scripts/update_packaging.py --version 0.3.4 --sums dist/SHA256SUMS
+python3 scripts/update_packaging.py --version 0.3.4 --sums dist/SHA256SUMS --check
+```
+
+The manual install scripts in `scripts/install.sh` and `scripts/install.ps1`
+remain available as a fallback.

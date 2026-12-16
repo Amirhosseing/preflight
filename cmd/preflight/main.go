@@ -12,7 +12,7 @@ import (
 	"github.com/Amirhosseing/preflight/internal/preflight"
 )
 
-var version = "0.3.3"
+var version = "0.3.4"
 
 const usage = `preflight - runtime-aware configuration preflight
 
@@ -28,10 +28,11 @@ Flags for check:
   -path .               directory holding config, or a config file
   -env-file FILE        explicit dotenv/config file (overrides -path)
   -from-env             read the process environment instead of a file
-  -format text          output format: text, json, sarif, junit or markdown
+  -format text          output format: text, json, sarif, junit, markdown, codeclimate, csv or html
   -output FILE          write the report to FILE instead of stdout
   -sarif-output FILE    also write a SARIF report to FILE
   -baseline FILE        suppress accepted findings from a JSON baseline
+  -warn-days N          warn about baseline entries expiring within N days
   -github-summary       append a Markdown summary to GITHUB_STEP_SUMMARY
   -github-output        write findings/errors/warnings/notes to GITHUB_OUTPUT
   -annotations          emit GitHub Actions annotations for findings
@@ -46,6 +47,7 @@ Flags for baseline:
   -days N               days until expiry (default 30)
   -reason TEXT          reason recorded on every baseline entry
   -output FILE          write the baseline JSON to FILE instead of stdout
+  -prune FILE           remove expired entries from an existing baseline file
 
 Exit codes:
   0  no findings at or above -fail-on
@@ -233,12 +235,38 @@ func runBaseline(args []string, stdout, stderr io.Writer) int {
 	days := fs.Int("days", 0, "days until expiry")
 	reason := fs.String("reason", "", "reason recorded on baseline entries")
 	output := fs.String("output", "", "write baseline JSON to this file")
+	prune := fs.String("prune", "", "remove expired entries from an existing baseline file")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
 	if fs.NArg() != 0 {
 		fmt.Fprintf(stderr, "unexpected argument %q\n", fs.Arg(0))
 		return 2
+	}
+	if *prune != "" {
+		b, err := preflight.LoadBaseline(*prune)
+		if err != nil {
+			fmt.Fprintln(stderr, "preflight:", err)
+			return 2
+		}
+		pruned, removed := b.Prune(time.Now())
+		raw, err := json.MarshalIndent(pruned, "", "  ")
+		if err != nil {
+			fmt.Fprintln(stderr, "preflight:", err)
+			return 2
+		}
+		raw = append(raw, '\n')
+		if *output == "" {
+			if _, err := stdout.Write(raw); err != nil {
+				fmt.Fprintln(stderr, "preflight:", err)
+				return 2
+			}
+		} else if err := os.WriteFile(*output, raw, 0o644); err != nil {
+			fmt.Fprintln(stderr, "preflight:", err)
+			return 2
+		}
+		fmt.Fprintf(stderr, "baseline: pruned %d expired entries, %d remaining\n", len(removed), len(pruned.Entries))
+		return 0
 	}
 	if *expires != "" && *days != 0 {
 		fmt.Fprintln(stderr, "use either -expires or -days, not both")
@@ -299,10 +327,11 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 	path := fs.String("path", ".", "directory holding config, or a config file")
 	envFile := fs.String("env-file", "", "explicit dotenv/config file")
 	fromEnv := fs.Bool("from-env", false, "read the process environment")
-	format := fs.String("format", "text", "text, json, sarif, junit or markdown")
+	format := fs.String("format", "text", "text, json, sarif, junit, markdown, codeclimate, csv or html")
 	output := fs.String("output", "", "write the report to this file")
 	sarifOutput := fs.String("sarif-output", "", "also write SARIF to this file")
 	baselineFile := fs.String("baseline", "", "JSON baseline of accepted findings with expiry")
+	warnDays := fs.Int("warn-days", 0, "warn about baseline entries expiring within N days")
 	githubSummary := fs.Bool("github-summary", false, "append a Markdown summary to GITHUB_STEP_SUMMARY")
 	githubOutput := fs.Bool("github-output", false, "write outputs to GITHUB_OUTPUT")
 	annotations := fs.Bool("annotations", false, "emit GitHub Actions annotations for findings")
@@ -317,6 +346,10 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 	threshold, err := preflight.ParseSeverity(*failOn)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
+		return 2
+	}
+	if *warnDays < 0 {
+		fmt.Fprintln(stderr, "-warn-days must be zero or greater")
 		return 2
 	}
 	var baseline *preflight.Baseline
@@ -337,13 +370,17 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	if baseline != nil {
-		remaining, suppressed, expired := baseline.Apply(report.Findings, time.Now())
+		now := time.Now()
+		remaining, suppressed, expired := baseline.Apply(report.Findings, now)
 		report.Findings = remaining
 		for _, e := range expired {
 			fmt.Fprintf(stderr, "baseline entry expired: %s (expired %s)\n", e.RuleID, e.Expires)
 		}
 		if suppressed > 0 {
 			fmt.Fprintf(stderr, "baseline suppressed %d finding(s)\n", suppressed)
+		}
+		for _, e := range baseline.Expiring(now, *warnDays) {
+			fmt.Fprintf(stderr, "baseline entry expiring soon: %s (expires %s)\n", e.RuleID, e.Expires)
 		}
 	}
 
@@ -375,8 +412,14 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 		rendered = renderWith(func(w io.Writer) error { return preflight.WriteJUnit(w, report, rules) })
 	case "markdown":
 		rendered = renderWith(func(w io.Writer) error { return preflight.WriteMarkdown(w, report) })
+	case "codeclimate":
+		rendered = renderWith(func(w io.Writer) error { return preflight.WriteCodeClimate(w, report) })
+	case "csv":
+		rendered = renderWith(func(w io.Writer) error { return preflight.WriteCSV(w, report) })
+	case "html":
+		rendered = renderWith(func(w io.Writer) error { return preflight.WriteHTML(w, report) })
 	default:
-		fmt.Fprintf(stderr, "invalid -format %q: use text, json, sarif, junit or markdown\n", *format)
+		fmt.Fprintf(stderr, "invalid -format %q: use text, json, sarif, junit, markdown, codeclimate, csv or html\n", *format)
 		return 2
 	}
 	if rendered == nil {

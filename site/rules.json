@@ -1,0 +1,1082 @@
+[
+  {
+    "name": "authelia",
+    "description": "Authelia authentication and authorization gateway (YAML)",
+    "verified_version": "4cdd4e8 (2026-12-13)",
+    "source_url": "https://github.com/authelia/authelia",
+    "rules": [
+      {
+        "id": "authelia/access-control",
+        "title": "Access control policy and rules are valid",
+        "description": "default_policy must be bypass, one_factor, two_factor or deny; with no rules the default policy must be one_factor or two_factor; each rule needs a domain or domain_regex and one of the valid policies.",
+        "default_severity": "error",
+        "reference": "internal/configuration/validator/access_control.go",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#autheliaaccess-control"
+      },
+      {
+        "id": "authelia/authentication-backend",
+        "title": "Authentication backend is configured correctly",
+        "description": "Exactly one of file or ldap must be configured; a file backend needs a path and a supported password algorithm (argon2, sha2crypt, pbkdf2, scrypt, bcrypt).",
+        "default_severity": "error",
+        "reference": "internal/configuration/validator/authentication.go",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#autheliaauthentication-backend"
+      },
+      {
+        "id": "authelia/session",
+        "title": "Session storage, secret and cookies are valid",
+        "description": "Session storage must be internal or cache; a secret is required unless an internal session falls back to storage.encryption_key (warning); cookie domains and Authelia URLs must be valid; cookies and legacy domain cannot be combined.",
+        "default_severity": "error",
+        "reference": "internal/configuration/validator/session.go",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#autheliasession"
+      },
+      {
+        "id": "authelia/storage",
+        "title": "Storage database and encryption key are valid",
+        "description": "storage.encryption_key is required and at least 20 characters; exactly one of local, mysql or postgres is configured; local needs path and SQL backends need address, username and database.",
+        "default_severity": "error",
+        "reference": "internal/configuration/validator/storage.go",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#autheliastorage"
+      },
+      {
+        "id": "authelia/tls",
+        "title": "Server TLS files exist and are paired",
+        "description": "server.tls.certificate and key must be set together and refer to existing files; client_certificates require server TLS files and must exist.",
+        "default_severity": "error",
+        "reference": "internal/configuration/validator/server.go",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#autheliatls"
+      },
+      {
+        "id": "authelia/notifier",
+        "title": "Notifier is configured correctly",
+        "description": "Exactly one of smtp or filesystem is required; filesystem needs filename; SMTP needs sender and address (or host/port, not both) with port in range; disabling StartTLS is warned.",
+        "default_severity": "error",
+        "reference": "internal/configuration/validator/notifier.go",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#authelianotifier"
+      },
+      {
+        "id": "authelia/oidc",
+        "title": "OIDC provider keys, clients and PKCE are valid",
+        "description": "An OIDC provider needs at least one client, a jwks or issuer_private_key (not both), valid enforce_pkce, and at least one client; discovery signed response settings are checked.",
+        "default_severity": "error",
+        "reference": "internal/configuration/validator/identity_providers.go",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#autheliaoidc"
+      }
+    ]
+  },
+  {
+    "name": "authentik",
+    "description": "authentik identity provider configuration (env / dotenv)",
+    "verified_version": "1a602520 (2026-12-16)",
+    "source_url": "https://github.com/goauthentik/authentik",
+    "rules": [
+      {
+        "id": "authentik/secret-key",
+        "title": "Secret key is set",
+        "description": "AUTHENTIK_SECRET_KEY signs sessions and cookies; when it is missing or empty Django refuses to start with an empty SECRET_KEY.",
+        "default_severity": "error",
+        "reference": "authentik/root/settings.py SECRET_KEY = CONFIG.get(\"secret_key\"); authentik/lib/default.yml (no default secret_key)",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#authentiksecret-key"
+      },
+      {
+        "id": "authentik/secret-key-strength",
+        "title": "Secret key has enough length and variety",
+        "description": "Django's security check warns when SECRET_KEY is shorter than 50 characters or has fewer than five unique characters; authentik's installer generates a 60-byte base64 key with openssl rand -base64 60.",
+        "default_severity": "warning",
+        "reference": "django.core.checks.security.base.check_secret_key; website/docs/install-config/install/docker-compose.mdx",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#authentiksecret-key-strength"
+      },
+      {
+        "id": "authentik/postgresql",
+        "title": "PostgreSQL connection settings are valid",
+        "description": "AUTHENTIK_POSTGRESQL__PASSWORD (or the POSTGRES_PASSWORD fallback) must be set, the port must be a valid TCP port and the SSL mode must be one of disable, allow, prefer, require, verify-ca or verify-full.",
+        "default_severity": "error",
+        "reference": "authentik/lib/default.yml postgresql; authentik/lib/config.py django_db_config; website/docs/install-config/configuration/configuration.mdx",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#authentikpostgresql"
+      },
+      {
+        "id": "authentik/postgresql-tls",
+        "title": "PostgreSQL TLS options are consistent",
+        "description": "verify-ca and verify-full require AUTHENTIK_POSTGRESQL__SSLROOTCERT; AUTHENTIK_POSTGRESQL__SSLCERT and SSLKEY must be set together; TLS files are ignored when sslmode is disable.",
+        "default_severity": "error",
+        "reference": "website/docs/install-config/configuration/configuration.mdx PostgreSQL TLS/SSL settings",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#authentikpostgresql-tls"
+      },
+      {
+        "id": "authentik/web-path",
+        "title": "Web path has leading and trailing slashes",
+        "description": "AUTHENTIK_WEB__PATH must contain both a leading and a trailing slash (default is /); it is used for session, CSRF and language cookie paths as well as generated URLs.",
+        "default_severity": "error",
+        "reference": "website/docs/install-config/configuration/configuration.mdx AUTHENTIK_WEB__PATH; authentik/root/settings.py CSRF_COOKIE_PATH",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#authentikweb-path"
+      },
+      {
+        "id": "authentik/web-base-url",
+        "title": "Web base URL is a valid scheme and host",
+        "description": "AUTHENTIK_WEB__BASE_URL must be an http(s) URL with only a host (and optional trailing slash), no path, query, fragment or user info; automated installs fail when it is not set; plain http is warned about.",
+        "default_severity": "error",
+        "reference": "website/docs/install-config/automated-install.mdx; website/docs/install-config/configuration/configuration.mdx AUTHENTIK_WEB__BASE_URL",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#authentikweb-base-url"
+      },
+      {
+        "id": "authentik/bootstrap",
+        "title": "Bootstrap credentials are mutually exclusive and well formed",
+        "description": "Setting both AUTHENTIK_BOOTSTRAP_PASSWORD and AUTHENTIK_BOOTSTRAP_PASSWORD_HASH is a configuration error; a password hash must use a supported Django hasher prefix and be a complete encoded hash.",
+        "default_severity": "error",
+        "reference": "website/docs/install-config/automated-install.mdx; authentik/root/settings.py PASSWORD_HASHERS_IMPORT_ALLOWED",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#authentikbootstrap"
+      },
+      {
+        "id": "authentik/bootstrap-hardening",
+        "title": "Bootstrap secrets and email are safe",
+        "description": "A plaintext AUTHENTIK_BOOTSTRAP_PASSWORD is warned about in favor of a password hash; a short or placeholder AUTHENTIK_BOOTSTRAP_TOKEN is warned about; AUTHENTIK_BOOTSTRAP_EMAIL should be a valid address.",
+        "default_severity": "warning",
+        "reference": "website/docs/install-config/automated-install.mdx; website/docs/install-config/configuration/configuration.mdx AUTHENTIK_BOOTSTRAP_EMAIL",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#authentikbootstrap-hardening"
+      },
+      {
+        "id": "authentik/logging",
+        "title": "Log level is supported and safe",
+        "description": "AUTHENTIK_LOG_LEVEL should be debug, info, warning or error; trace logs can include sensitive details such as session cookies and is warned about.",
+        "default_severity": "warning",
+        "reference": "website/docs/install-config/configuration/configuration.mdx AUTHENTIK_LOG_LEVEL",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#authentiklogging"
+      },
+      {
+        "id": "authentik/email",
+        "title": "Global email settings are usable",
+        "description": "AUTHENTIK_EMAIL__USE_TLS and USE_SSL are mutually exclusive; the port must be a valid TCP port; AUTHENTIK_EMAIL__FROM should be a valid email address or Name <address>.",
+        "default_severity": "error",
+        "reference": "website/docs/install-config/configuration/configuration.mdx AUTHENTIK_EMAIL; authentik/root/settings.py EMAIL_*",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#authentikemail"
+      },
+      {
+        "id": "authentik/cookie-domain",
+        "title": "Cookie domain is a bare domain",
+        "description": "AUTHENTIK_COOKIE_DOMAIN is passed to Django as SESSION_COOKIE_DOMAIN and must not include a scheme, path or port.",
+        "default_severity": "warning",
+        "reference": "website/docs/install-config/configuration/configuration.mdx AUTHENTIK_COOKIE_DOMAIN; authentik/root/settings.py SESSION_COOKIE_DOMAIN",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#authentikcookie-domain"
+      },
+      {
+        "id": "authentik/booleans",
+        "title": "Boolean settings are true or false",
+        "description": "authentik's ConfigLoader.get_bool treats only the string 'true' (case-insensitive) as true and every other value as false, so typos such as yes or on silently disable a setting.",
+        "default_severity": "warning",
+        "reference": "authentik/lib/config.py ConfigLoader.get_bool; authentik/lib/default.yml",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#authentikbooleans"
+      }
+    ]
+  },
+  {
+    "name": "crowdsec",
+    "description": "CrowdSec security engine configuration (YAML)",
+    "verified_version": "8a7a177 (2026-12-04)",
+    "source_url": "https://github.com/crowdsecurity/crowdsec",
+    "rules": [
+      {
+        "id": "crowdsec/unknown-fields",
+        "title": "No unknown top-level configuration fields",
+        "description": "CrowdSec decodes its YAML with KnownFields(true); an unknown top-level key makes configuration loading fail.",
+        "default_severity": "error",
+        "reference": "pkg/csconfig/config.go NewConfig",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#crowdsecunknown-fields"
+      },
+      {
+        "id": "crowdsec/logging",
+        "title": "Log media, format and levels are supported",
+        "description": "common.log_media must be stdout, file or syslog; log_format must be text or json; log levels must be valid logrus levels.",
+        "default_severity": "error",
+        "reference": "pkg/logging/standard.go; pkg/logging/types.go",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#crowdseclogging"
+      },
+      {
+        "id": "crowdsec/database",
+        "title": "Database configuration is valid",
+        "description": "db_config is required; type must be sqlite, mysql, postgres, postgresql or pgx; sqlite needs db_path; network databases need db_name and host or socket path; MySQL TLS files must form a valid pair.",
+        "default_severity": "error",
+        "reference": "pkg/csconfig/database.go LoadDBConfig and ConnectionString",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#crowdsecdatabase"
+      },
+      {
+        "id": "crowdsec/api-server",
+        "title": "Local API server listener and TLS are valid",
+        "description": "Unless API is disabled, a server must define listen_uri or listen_socket; TLS cert/key must be paired and load; client_verification must be supported.",
+        "default_severity": "error",
+        "reference": "pkg/csconfig/api.go LocalApiServerCfg; pkg/csconfig/tls.go",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#crowdsecapi-server"
+      },
+      {
+        "id": "crowdsec/metrics",
+        "title": "Prometheus and pprof endpoints are valid",
+        "description": "Prometheus level must be none, aggregated or full; Prometheus and pprof listen ports must be between 1 and 65535 when set.",
+        "default_severity": "error",
+        "reference": "pkg/metrics/metrics.go; pkg/csconfig/config.go",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#crowdsecmetrics"
+      }
+    ]
+  },
+  {
+    "name": "dex",
+    "description": "Dex OIDC identity provider configuration (YAML)",
+    "verified_version": "68029d97 (2026-12-11)",
+    "source_url": "https://github.com/dexidp/dex",
+    "rules": [
+      {
+        "id": "dex/issuer",
+        "title": "Issuer is a valid absolute URL",
+        "description": "dex requires issuer in the config file and uses it as the canonical OIDC issuer URL; it must be an absolute http(s) URL with a host and no query or fragment. Plain http is warned about.",
+        "default_severity": "error",
+        "reference": "cmd/dex/config.go Config.Validate; server/oauth2 IssuerURL",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#dexissuer"
+      },
+      {
+        "id": "dex/storage",
+        "title": "Storage type and configuration are valid",
+        "description": "storage.type must be etcd, kubernetes, memory, sqlite3, postgres or mysql and storage.config must be present; sqlite3 needs a file, PostgreSQL/MySQL need host, port, database and user, and etcd needs at least one endpoint.",
+        "default_severity": "error",
+        "reference": "cmd/dex/config.go Config.Validate, storages map and Storage.UnmarshalJSON",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#dexstorage"
+      },
+      {
+        "id": "dex/web",
+        "title": "Web listener and TLS certificate pair are valid",
+        "description": "dex needs web.http or web.https to listen; when web.https is set web.tlsCert and web.tlsKey are required, must exist and form a loadable pair.",
+        "default_severity": "error",
+        "reference": "cmd/dex/config.go Config.Validate Web fields; server/config.go WebConfig",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#dexweb"
+      },
+      {
+        "id": "dex/tls-options",
+        "title": "TLS versions, ciphers and curves are supported",
+        "description": "web and gRPC TLS version bounds must be 1.2 or 1.3 with min <= max; web.tlsCiphers and web.tlsCurvePreferences must use names supported by Go's crypto/tls.",
+        "default_severity": "error",
+        "reference": "cmd/dex/config.go Config.Validate, parseCipherSuites, parseCurvePreferences",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#dextls-options"
+      },
+      {
+        "id": "dex/grpc",
+        "title": "gRPC listener and TLS settings are consistent",
+        "description": "gRPC TLS cert and key must be set together, require grpc.addr, client CA needs a server cert, and grpc.addr must differ from the web listeners.",
+        "default_severity": "error",
+        "reference": "cmd/dex/config.go Config.Validate GRPC fields",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#dexgrpc"
+      },
+      {
+        "id": "dex/oauth2",
+        "title": "OAuth2 grants, response types and PKCE are valid",
+        "description": "oauth2.grantTypes and responseTypes must be supported values, the password grant needs oauth2.passwordConnector, and PKCE challenge methods may only be S256 or plain.",
+        "default_severity": "error",
+        "reference": "cmd/dex/config.go OAuth2; server/config.go supportedTypes and PKCE validation",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#dexoauth2"
+      },
+      {
+        "id": "dex/clients",
+        "title": "Static clients have valid identifiers and redirect URIs",
+        "description": "Each staticClients entry needs a unique id or idEnv, a secret or secretEnv unless public, and redirect URIs that are relative paths or absolute http(s) URLs.",
+        "default_severity": "error",
+        "reference": "storage/storage.go Client; cmd/dex/config.go staticClient validation",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#dexclients"
+      },
+      {
+        "id": "dex/connectors",
+        "title": "Connectors have unique IDs and types",
+        "description": "Every connectors entry needs a non-empty type and a unique id; duplicate or missing connector IDs make the Dex configuration ambiguous or fail startup.",
+        "default_severity": "error",
+        "reference": "cmd/dex/config.go Connector; server connector initialization",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#dexconnectors"
+      }
+    ]
+  },
+  {
+    "name": "falco",
+    "description": "Falco runtime security configuration (YAML)",
+    "verified_version": "7b0da58 (2026-08-21)",
+    "source_url": "https://github.com/falcosecurity/falco",
+    "rules": [
+      {
+        "id": "falco/engine",
+        "title": "Engine kind and replay settings are valid",
+        "description": "engine.kind must be kmod, modern_ebpf, replay or nodriver; replay requires engine.replay.capture_file; buf_size_preset flags are checked when present.",
+        "default_severity": "error",
+        "reference": "userspace/falco/configuration.cpp load_engine_config",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#falcoengine"
+      },
+      {
+        "id": "falco/rules",
+        "title": "Rule sources and matching strategy are valid",
+        "description": "rules_files and the deprecated rules_file cannot both be set; rule_matching must be first or all.",
+        "default_severity": "error",
+        "reference": "userspace/falco/configuration.cpp load_yaml",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#falcorules"
+      },
+      {
+        "id": "falco/priority",
+        "title": "Minimum priority is a Falco priority",
+        "description": "priority must be one of emergency, alert, critical, error, warning, notice, informational or debug.",
+        "default_severity": "error",
+        "reference": "userspace/falco/configuration.cpp; falco_common::parse_priority",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#falcopriority"
+      },
+      {
+        "id": "falco/webserver",
+        "title": "Webserver listen address, port and TLS certificate are valid",
+        "description": "webserver.listen_address must be an IP address, listen_port must be 1-65535, and ssl_enabled requires a readable ssl_certificate file.",
+        "default_severity": "error",
+        "reference": "userspace/falco/configuration.cpp; webserver.cpp",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#falcowebserver"
+      },
+      {
+        "id": "falco/reload-control",
+        "title": "Reload control socket path is valid",
+        "description": "When reload_control.enabled is true, reload_control.socket must be an absolute normalized file path shorter than the Unix socket path limit.",
+        "default_severity": "error",
+        "reference": "userspace/falco/configuration.cpp",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#falcoreload-control"
+      },
+      {
+        "id": "falco/event-drops",
+        "title": "Syscall event drop actions and thresholds are valid",
+        "description": "actions entries must be ignore, log, alert or exit; ignore cannot be combined with log or alert; threshold must be in [0,1]; syscall_event_timeouts.max_consecutives must be greater than zero.",
+        "default_severity": "error",
+        "reference": "userspace/falco/configuration.cpp",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#falcoevent-drops"
+      }
+    ]
+  },
+  {
+    "name": "goiabada",
+    "description": "Goiabada auth server and admin console",
+    "verified_version": "fe303118 (2026-12-16)",
+    "source_url": "https://github.com/leodip/goiabada",
+    "rules": [
+      {
+        "id": "goiabada/admin-console-secret",
+        "title": "Admin console client secret meets the client secret rule",
+        "description": "The secret must be 60 to 255 characters, each an ASCII letter, digit, '-', '_' or '.', as the auth server's Admin API and recovery action require.",
+        "default_severity": "error",
+        "reference": "adminconsole/cmd/goiabada-adminconsole/client_secret_check.go; authserver client secret validation",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#goiabadaadmin-console-secret"
+      },
+      {
+        "id": "goiabada/weak-client-secret",
+        "title": "Admin console client secret is not a placeholder or low-variety value",
+        "description": "A secret that passes the 60-character format rule can still be guessable when it repeats one character or contains a placeholder word. Use a randomly generated secret.",
+        "default_severity": "warning",
+        "reference": "security hardening layered on admin-console-secret",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#goiabadaweak-client-secret"
+      },
+      {
+        "id": "goiabada/admin-password",
+        "title": "First administrator password is usable",
+        "description": "The first start refuses a password shorter than 15 characters, longer than bcrypt's 72 bytes, or the published 'changeme'.",
+        "default_severity": "error",
+        "reference": "authserver cmd/goiabada-authserver seed admin validation",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#goiabadaadmin-password"
+      },
+      {
+        "id": "goiabada/session-keys",
+        "title": "Session keys are present and well formed",
+        "description": "Each server's current pair is required: a 64-byte authentication key and a 32-byte encryption key, hex-encoded. A previous pair is both present or both absent.",
+        "default_severity": "error",
+        "reference": "authserver and adminconsole session key validation",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#goiabadasession-keys"
+      },
+      {
+        "id": "goiabada/aes-key",
+        "title": "Data encryption key is a 32-byte hex key",
+        "description": "The auth server encrypts stored secrets with GOIABADA_AES_ENCRYPTION_KEY, a 32-byte hex value; the previous key, when set, must be one too.",
+        "default_severity": "error",
+        "reference": "authserver cmd/goiabada-authserver AES key validation",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#goiabadaaes-key"
+      },
+      {
+        "id": "goiabada/tls-pair",
+        "title": "TLS certificate and key are a pair that loads",
+        "description": "GOIABADA_AUTHSERVER_CERTFILE and GOIABADA_AUTHSERVER_KEYFILE are both set or both empty, the files exist, and they form a loadable pair.",
+        "default_severity": "error",
+        "reference": "adminconsole and authserver internal/config TLS file loading",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#goiabadatls-pair"
+      },
+      {
+        "id": "goiabada/base-url",
+        "title": "Configured base URLs are valid",
+        "description": "A base URL is an absolute http or https URL with a host, no user info, query, fragment or trailing slash.",
+        "default_severity": "error",
+        "reference": "core/baseurl; adminconsole and authserver config.go checkBaseURL",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#goiabadabase-url"
+      },
+      {
+        "id": "goiabada/issuer-length",
+        "title": "Issuer (auth server base URL) fits the settings column",
+        "description": "The first start seeds the auth server base URL as the issuer, which allows at most 60 UTF-16 code units.",
+        "default_severity": "warning",
+        "reference": "authserver issuer settings storage limit",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#goiabadaissuer-length"
+      },
+      {
+        "id": "goiabada/admin-email",
+        "title": "First administrator email is a single address",
+        "description": "GOIABADA_ADMIN_EMAIL, when set, must be one bare email address; it is seeded with the first administrator.",
+        "default_severity": "error",
+        "reference": "authserver internal/config AdminEmail",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#goiabadaadmin-email"
+      },
+      {
+        "id": "goiabada/db-tls",
+        "title": "Database TLS files are consistent",
+        "description": "A client certificate without its key, a key without its certificate, or a missing CA file is a configuration error the database driver refuses.",
+        "default_severity": "warning",
+        "reference": "authserver internal/config checkDatabaseTLS file checks",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#goiabadadb-tls"
+      },
+      {
+        "id": "goiabada/database",
+        "title": "Database type, pool, TLS mode and driver options are valid",
+        "description": "DB_TYPE is sqlite, mysql, postgres or mssql; DB_PORT is a valid TCP port; pool bounds and durations are non-negative and idle <= open; DB_TLS_MODE is one of the five known modes; PostgreSQL refuses libpq PGSSL* variables.",
+        "default_severity": "error",
+        "reference": "authserver internal/config DatabaseConfig, checkDatabaseFlags, checkDatabaseTLS",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#goiabadadatabase"
+      },
+      {
+        "id": "goiabada/booleans",
+        "title": "Boolean environment variables parse as booleans",
+        "description": "Boolean settings are parsed with strconv.ParseBool by both binaries; a malformed boolean makes configuration loading fail.",
+        "default_severity": "error",
+        "reference": "adminconsole and authserver internal/config getEnvAsBool",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#goiabadabooleans"
+      },
+      {
+        "id": "goiabada/trusted-proxies",
+        "title": "Trusted proxy entries are IPs or CIDRs",
+        "description": "Both binaries parse the trusted proxy list at startup regardless of TRUST_PROXY_HEADERS; every non-empty entry must be an IP address or CIDR range.",
+        "default_severity": "error",
+        "reference": "core/httpmw/middleware_realip.go ParseTrustedProxies",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#goiabadatrusted-proxies"
+      },
+      {
+        "id": "goiabada/internal-ca",
+        "title": "Admin console internal CA file is readable and holds certificates",
+        "description": "GOIABADA_ADMINCONSOLE_INTERNAL_CA_FILE, when set, is read at startup and must be readable and contain at least one PEM certificate.",
+        "default_severity": "error",
+        "reference": "adminconsole internal/config config.go readInternalRoots",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#goiabadainternal-ca"
+      }
+    ]
+  },
+  {
+    "name": "keycloak",
+    "description": "Keycloak identity and access management server (env)",
+    "verified_version": "3243e138 (2026-12-16)",
+    "source_url": "https://github.com/keycloak/keycloak",
+    "rules": [
+      {
+        "id": "keycloak/db",
+        "title": "Database type and JDBC URL are consistent",
+        "description": "KC_DB must be a supported database alias, production databases need KC_DB_URL or KC_DB_URL_HOST, and a JDBC URL should use the prefix for the selected database.",
+        "default_severity": "error",
+        "reference": "quarkus/config-api DatabaseOptions; DatabaseTlsMode",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#keycloakdb"
+      },
+      {
+        "id": "keycloak/tls",
+        "title": "HTTPS certificate, key and key store settings are usable",
+        "description": "KC_HTTPS_CERTIFICATE_FILE and KC_HTTPS_CERTIFICATE_KEY_FILE must be set together, exist and form a valid key pair; a configured key store must exist; a default 'password' key store password is warned about; HTTPS client auth must be none, request or required.",
+        "default_severity": "error",
+        "reference": "quarkus/config-api HttpOptions",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#keycloaktls"
+      },
+      {
+        "id": "keycloak/hostname",
+        "title": "Hostname settings are valid",
+        "description": "KC_HOSTNAME and KC_HOSTNAME_ADMIN must be valid hostnames or full http(s) URLs as appropriate, dynamic backchannel hostnames need a full URL, and removed hostname v1 options are reported.",
+        "default_severity": "error",
+        "reference": "quarkus/config-api HostnameV2Options; HostnameV2PropertyMappers",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#keycloakhostname"
+      },
+      {
+        "id": "keycloak/proxy",
+        "title": "Proxy settings are valid and not mutually exclusive",
+        "description": "KC_PROXY_HEADERS must be forwarded or xforwarded, proxy protocol cannot be combined with proxy headers, trusted proxy addresses must be IPs, CIDRs or hostnames with optional ports, and the removed KC_PROXY option is reported.",
+        "default_severity": "error",
+        "reference": "quarkus/config-api ProxyOptions; ProxyPropertyMappers",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#keycloakproxy"
+      },
+      {
+        "id": "keycloak/booleans",
+        "title": "Boolean options parse as booleans",
+        "description": "Known KC_* boolean options must be true or false; invalid values prevent Keycloak from resolving its configuration.",
+        "default_severity": "error",
+        "reference": "quarkus/config-api OptionBuilder boolean options",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#keycloakbooleans"
+      },
+      {
+        "id": "keycloak/logging",
+        "title": "Log levels and syslog options are supported",
+        "description": "Log levels must be one of off, fatal, error, warn, info, debug, trace, all; syslog type must be rfc3164 or rfc5424 and protocol tcp, udp or ssl-tcp.",
+        "default_severity": "error",
+        "reference": "quarkus/config-api LoggingOptions",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#keycloaklogging"
+      },
+      {
+        "id": "keycloak/bootstrap-admin",
+        "title": "Bootstrap administrator credentials are usable",
+        "description": "KC_BOOTSTRAP_ADMIN_USERNAME and KC_BOOTSTRAP_ADMIN_PASSWORD must be set together; legacy KEYCLOAK_ADMIN options are reported; weak or default passwords are warned about.",
+        "default_severity": "error",
+        "reference": "quarkus/config-api BootstrapAdminOptions",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#keycloakbootstrap-admin"
+      },
+      {
+        "id": "keycloak/db-tls",
+        "title": "Database TLS options are valid",
+        "description": "KC_DB_TLS_MODE must be disabled or verify-server, and a configured DB TLS trust store file must be readable.",
+        "default_severity": "error",
+        "reference": "quarkus/config-api DatabaseOptions.DatabaseTlsMode",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#keycloakdb-tls"
+      },
+      {
+        "id": "keycloak/ports",
+        "title": "HTTP and HTTPS ports are valid",
+        "description": "KC_HTTP_PORT and KC_HTTPS_PORT must be integer TCP ports between 1 and 65535; KC_HTTP_RELATIVE_PATH must start with '/'.",
+        "default_severity": "error",
+        "reference": "quarkus/config-api HttpOptions",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#keycloakports"
+      }
+    ]
+  },
+  {
+    "name": "oauth2-proxy",
+    "description": "OAuth2 Proxy authentication gateway (env, TOML and alpha YAML)",
+    "verified_version": "b5f2ba9 (2026-12-01)",
+    "source_url": "https://github.com/oauth2-proxy/oauth2-proxy",
+    "rules": [
+      {
+        "id": "oauth2-proxy/cookie-secret",
+        "title": "Cookie secret can build an AES cipher",
+        "description": "OAUTH2_PROXY_COOKIE_SECRET or OAUTH2_PROXY_COOKIE_SECRET_FILE is required. The value, optionally base64url-encoded, must decode or fall back to 16, 24 or 32 bytes; a configured file must be readable.",
+        "default_severity": "error",
+        "reference": "pkg/validation/cookie.go validateCookieSecret; pkg/encryption/utils.go SecretBytes",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#oauth2-proxycookie-secret"
+      },
+      {
+        "id": "oauth2-proxy/cookie",
+        "title": "Cookie options are valid",
+        "description": "OAUTH2_PROXY_COOKIE_REFRESH must be less than OAUTH2_PROXY_COOKIE_EXPIRE, OAUTH2_PROXY_COOKIE_SAMESITE must be '', lax, strict or none, and the cookie name must be valid and at most 256 characters.",
+        "default_severity": "error",
+        "reference": "pkg/validation/cookie.go validateCookie",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#oauth2-proxycookie"
+      },
+      {
+        "id": "oauth2-proxy/email-validation",
+        "title": "An email or password allowlist is configured",
+        "description": "At least one of OAUTH2_PROXY_EMAIL_DOMAINS, OAUTH2_PROXY_AUTHENTICATED_EMAILS_FILE or OAUTH2_PROXY_HTPASSWD_FILE is required.",
+        "default_severity": "error",
+        "reference": "pkg/validation/options.go Validate",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#oauth2-proxyemail-validation"
+      },
+      {
+        "id": "oauth2-proxy/client-credentials",
+        "title": "OAuth client credentials are present",
+        "description": "OAUTH2_PROXY_CLIENT_ID is required, and so is a client secret or readable client secret file except for login.gov and Entra ID with federated token auth.",
+        "default_severity": "error",
+        "reference": "pkg/validation/providers.go validateProvider/validateClientSecret",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#oauth2-proxyclient-credentials"
+      },
+      {
+        "id": "oauth2-proxy/provider",
+        "title": "Provider type and provider-specific settings are valid",
+        "description": "OAUTH2_PROXY_PROVIDER must be a supported provider, OIDC signing algorithms must be supported, and Entra ID federated auth needs a readable AZURE_FEDERATED_TOKEN_FILE.",
+        "default_severity": "error",
+        "reference": "pkg/validation/providers.go; providers/providers.go NewProvider",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#oauth2-proxyprovider"
+      },
+      {
+        "id": "oauth2-proxy/redirect-url",
+        "title": "Redirect URL is usable",
+        "description": "OAUTH2_PROXY_REDIRECT_URL must parse as a URL. With no redirect URL, cookie-secure disabled and reverse-proxy disabled, redirects fall back to insecure HTTP.",
+        "default_severity": "error",
+        "reference": "pkg/validation/options.go Validate",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#oauth2-proxyredirect-url"
+      },
+      {
+        "id": "oauth2-proxy/upstreams",
+        "title": "Upstream URLs parse and use a supported scheme",
+        "description": "Each comma-separated OAUTH2_PROXY_UPSTREAMS entry must parse as a URL and use http, https, file, unix or the legacy static:// form.",
+        "default_severity": "error",
+        "reference": "pkg/validation/upstreams.go; pkg/apis/options/legacy_options.go",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#oauth2-proxyupstreams"
+      },
+      {
+        "id": "oauth2-proxy/trusted-ips",
+        "title": "Trusted IP allowlists contain IPs or CIDRs",
+        "description": "Each OAUTH2_PROXY_TRUSTED_IPS and OAUTH2_PROXY_TRUSTED_PROXY_IPS entry must be an IP address or CIDR range. Trusted IPs with reverse proxy mode bypass authentication and log a warning.",
+        "default_severity": "error",
+        "reference": "pkg/validation/allowlist.go",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#oauth2-proxytrusted-ips"
+      },
+      {
+        "id": "oauth2-proxy/routes",
+        "title": "Route regular expressions compile",
+        "description": "OAUTH2_PROXY_SKIP_AUTH_ROUTES, OAUTH2_PROXY_SKIP_AUTH_REGEX and OAUTH2_PROXY_API_ROUTES entries must be valid Go regular expressions.",
+        "default_severity": "error",
+        "reference": "pkg/validation/allowlist.go",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#oauth2-proxyroutes"
+      },
+      {
+        "id": "oauth2-proxy/tls",
+        "title": "TLS certificate and key settings are usable",
+        "description": "Configured app and metrics TLS files must be set as a pair and load as an X.509 key pair; TLS minimum version must be TLS1.2 or TLS1.3; cipher suite names must be known; a metrics HTTPS address needs TLS files.",
+        "default_severity": "error",
+        "reference": "pkg/apis/options/legacy_options.go; pkg/proxyhttp/server.go",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#oauth2-proxytls"
+      },
+      {
+        "id": "oauth2-proxy/session-cookie",
+        "title": "Minimal session cookies do not request refresh",
+        "description": "OAUTH2_PROXY_SESSION_COOKIE_MINIMAL cannot be combined with a non-zero OAUTH2_PROXY_COOKIE_REFRESH because refresh requires tokens in the session.",
+        "default_severity": "error",
+        "reference": "pkg/validation/sessions.go validateSessionCookieMinimal",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#oauth2-proxysession-cookie"
+      },
+      {
+        "id": "oauth2-proxy/booleans",
+        "title": "Boolean options are valid",
+        "description": "Boolean environment values must parse with Go boolean syntax; otherwise oauth2-proxy fails to load its configuration.",
+        "default_severity": "error",
+        "reference": "pkg/apis/options/load.go",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#oauth2-proxybooleans"
+      }
+    ]
+  },
+  {
+    "name": "openbao",
+    "description": "OpenBao server configuration (HCL, Vault-compatible)",
+    "verified_version": "ea93649 (2026-12-11)",
+    "source_url": "https://github.com/openbao/openbao",
+    "rules": [
+      {
+        "id": "openbao/listener",
+        "title": "Listener blocks have addresses and valid TLS settings",
+        "description": "At least one listener block is required; listener type must be tcp or unix, address is required, TLS cert/key files must be set together and load, and tls_min_version must be tls10, tls11, tls12 or tls13.",
+        "default_severity": "error",
+        "reference": "internalshared/configutil/listener.go; helper/serverconfig/listener.go",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#openbaolistener"
+      },
+      {
+        "id": "openbao/storage",
+        "title": "Exactly one storage block is configured",
+        "description": "Only one storage or backend block is permitted; the type label is required; file and raft storage require path.",
+        "default_severity": "error",
+        "reference": "helper/serverconfig/config.go ParseStorage",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#openbaostorage"
+      },
+      {
+        "id": "openbao/seal",
+        "title": "Seal blocks have unique non-empty names",
+        "description": "Every seal block needs a label and seal names must be unique.",
+        "default_severity": "error",
+        "reference": "helper/serverconfig/config.go checkSealConfig",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#openbaoseal"
+      },
+      {
+        "id": "openbao/urls",
+        "title": "API and cluster addresses are valid URLs",
+        "description": "api_addr and cluster_addr, when set, must be absolute http(s) URLs with a host.",
+        "default_severity": "error",
+        "reference": "helper/serverconfig/config.go; Vault server configuration",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#openbaourls"
+      },
+      {
+        "id": "openbao/lease",
+        "title": "Lease TTL values are valid",
+        "description": "default_lease_ttl and max_lease_ttl must be valid durations, and max_lease_ttl cannot be shorter than default_lease_ttl.",
+        "default_severity": "error",
+        "reference": "helper/serverconfig/config.go; Vault lease validation",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#openbaolease"
+      },
+      {
+        "id": "openbao/ui",
+        "title": "UI, mlock and clustering booleans are valid",
+        "description": "Boolean settings must be booleans; disable_mlock=true is reported as a security warning.",
+        "default_severity": "error",
+        "reference": "helper/serverconfig/config.go; internalshared/configutil/listener.go",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#openbaoui"
+      }
+    ]
+  },
+  {
+    "name": "tetragon",
+    "description": "Cilium Tetragon Helm values (YAML)",
+    "verified_version": "9e51bbab (2026-12-16)",
+    "source_url": "https://github.com/cilium/tetragon",
+    "rules": [
+      {
+        "id": "tetragon/export-log",
+        "title": "JSON export file settings are valid",
+        "description": "When exportFilename is set, exportFilePerm must be a valid octal mode (otherwise Tetragon falls back with a warning) and exportRateLimit must be an integer.",
+        "default_severity": "error",
+        "reference": "cmd/tetragon/main.go export setup; pkg/fileutils RegularFilePerms; pkg/option/flags.go",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#tetragonexport-log"
+      },
+      {
+        "id": "tetragon/process-cache",
+        "title": "Process cache GC interval is valid",
+        "description": "processCacheGCInterval must parse as a positive duration; Tetragon fails startup when process-cache-gc-interval is <= 0.",
+        "default_severity": "error",
+        "reference": "pkg/option/flags.go ReadAndSetFlags",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#tetragonprocess-cache"
+      },
+      {
+        "id": "tetragon/grpc-tls",
+        "title": "gRPC address and TLS settings are valid",
+        "description": "A gRPC address must be empty, unix://path or host:port. TLS enabled requires a TCP address and either auto provisioning or an existing Secret; TLS files must be a pair.",
+        "default_severity": "error",
+        "reference": "install/kubernetes/tetragon/templates/tetragon_configmap.yaml; pkg/option/flags.go validateServerTLSConfig",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#tetragongrpc-tls"
+      },
+      {
+        "id": "tetragon/ports",
+        "title": "Configured service ports are valid",
+        "description": "prometheus.port, healthGrpc.port, gops.port and pprof.port must be integers between 1 and 65535.",
+        "default_severity": "error",
+        "reference": "install/kubernetes/tetragon/templates/tetragon_configmap.yaml; pkg/option/flags.go",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#tetragonports"
+      }
+    ]
+  },
+  {
+    "name": "trivy",
+    "description": "Trivy scanner configuration (YAML)",
+    "verified_version": "70629ab (2026-12-15)",
+    "source_url": "https://github.com/aquasecurity/trivy",
+    "rules": [
+      {
+        "id": "trivy/format",
+        "title": "Report format and report mode are supported",
+        "description": "format must be one of table, json, template, sarif, cyclonedx, spdx, spdx-json, github or cosign-vuln; report must be all or summary.",
+        "default_severity": "error",
+        "reference": "pkg/flag/report_flags.go; pkg/types/report.go SupportedFormats",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#trivyformat"
+      },
+      {
+        "id": "trivy/severity",
+        "title": "Severity filter uses known severity names",
+        "description": "severity entries must be UNKNOWN, LOW, MEDIUM, HIGH or CRITICAL (comma-separated or a YAML list).",
+        "default_severity": "error",
+        "reference": "pkg/flag/report_flags.go SeverityFlag",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#trivyseverity"
+      },
+      {
+        "id": "trivy/scanners",
+        "title": "Scanner names are supported",
+        "description": "scan.scanners entries must be vuln, misconfig, secret or license (with the aliases vulnerability, misconf, misconfiguration and deprecated config accepted).",
+        "default_severity": "error",
+        "reference": "pkg/flag/scan_flags.go ScannersFlag",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#trivyscanners"
+      },
+      {
+        "id": "trivy/db",
+        "title": "Database flags are consistent",
+        "description": "download-only and java-download-only cannot be combined; download-only cannot be combined with skip-update; same for the Java database flags; repository entries must be non-empty.",
+        "default_severity": "error",
+        "reference": "pkg/flag/db_flags.go ToOptions",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#trivydb"
+      },
+      {
+        "id": "trivy/server",
+        "title": "Client/server settings are valid",
+        "description": "server.addr, when set, must be an HTTP or HTTPS URL; server.listen must be a host:port; token-header without token logs a warning.",
+        "default_severity": "error",
+        "reference": "pkg/flag/remote_flags.go validateServerSchema",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#trivyserver"
+      },
+      {
+        "id": "trivy/scan-options",
+        "title": "Scan options are valid",
+        "description": "scan.detection-priority must be precise or comprehensive.",
+        "default_severity": "error",
+        "reference": "pkg/flag/scan_flags.go DetectionPriority",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#trivyscan-options"
+      }
+    ]
+  },
+  {
+    "name": "vault",
+    "description": "HashiCorp Vault server configuration (HCL)",
+    "verified_version": "1dbd3f2 (2026-12-04)",
+    "source_url": "https://github.com/hashicorp/vault",
+    "rules": [
+      {
+        "id": "vault/listener",
+        "title": "Listener blocks have addresses and valid TLS settings",
+        "description": "At least one listener block is required; listener type must be tcp or unix, address is required, TLS cert/key files must be set together and load, and tls_min_version must be tls10, tls11, tls12 or tls13.",
+        "default_severity": "error",
+        "reference": "internalshared/configutil/listener.go; helper/serverconfig/listener.go",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#vaultlistener"
+      },
+      {
+        "id": "vault/storage",
+        "title": "Exactly one storage block is configured",
+        "description": "Only one storage or backend block is permitted; the type label is required; file and raft storage require path.",
+        "default_severity": "error",
+        "reference": "helper/serverconfig/config.go ParseStorage",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#vaultstorage"
+      },
+      {
+        "id": "vault/seal",
+        "title": "Seal blocks have unique non-empty names",
+        "description": "Every seal block needs a label and seal names must be unique.",
+        "default_severity": "error",
+        "reference": "helper/serverconfig/config.go checkSealConfig",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#vaultseal"
+      },
+      {
+        "id": "vault/urls",
+        "title": "API and cluster addresses are valid URLs",
+        "description": "api_addr and cluster_addr, when set, must be absolute http(s) URLs with a host.",
+        "default_severity": "error",
+        "reference": "helper/serverconfig/config.go; Vault server configuration",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#vaulturls"
+      },
+      {
+        "id": "vault/lease",
+        "title": "Lease TTL values are valid",
+        "description": "default_lease_ttl and max_lease_ttl must be valid durations, and max_lease_ttl cannot be shorter than default_lease_ttl.",
+        "default_severity": "error",
+        "reference": "helper/serverconfig/config.go; Vault lease validation",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#vaultlease"
+      },
+      {
+        "id": "vault/ui",
+        "title": "UI, mlock and clustering booleans are valid",
+        "description": "Boolean settings must be booleans; disable_mlock=true is reported as a security warning.",
+        "default_severity": "error",
+        "reference": "helper/serverconfig/config.go; internalshared/configutil/listener.go",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#vaultui"
+      }
+    ]
+  },
+  {
+    "name": "vaultwarden",
+    "description": "Vaultwarden Bitwarden-compatible server",
+    "verified_version": "d181d2a (2026-12-13)",
+    "source_url": "https://github.com/dani-garcia/vaultwarden",
+    "rules": [
+      {
+        "id": "vaultwarden/domain",
+        "title": "DOMAIN is an http(s) URL",
+        "description": "Vaultwarden rejects a DOMAIN that does not start with http:// or https://; it trims trailing slashes automatically. An unset DOMAIN falls back to http://localhost, which is rarely intended for a deployment.",
+        "default_severity": "error",
+        "reference": "src/config.rs validate_config DOMAIN",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#vaultwardendomain"
+      },
+      {
+        "id": "vaultwarden/admin-token",
+        "title": "ADMIN_TOKEN has a valid shape",
+        "description": "An ADMIN_TOKEN starting with $argon2 must parse as an Argon2 PHC password hash. Plaintext tokens are accepted but the product warns they are insecure, and an empty token disables the admin page.",
+        "default_severity": "error",
+        "reference": "src/config.rs validate_config ADMIN_TOKEN",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#vaultwardenadmin-token"
+      },
+      {
+        "id": "vaultwarden/database-url",
+        "title": "DATABASE_URL uses a recognized scheme",
+        "description": "The product accepts mysql:, mariadb:, postgresql:, postgres: and sqlite: URLs, or a legacy bare path to an existing SQLite file. An unknown URL scheme makes startup fail.",
+        "default_severity": "error",
+        "reference": "src/config.rs validate_config; src/db/mod.rs DbConnType::from_url",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#vaultwardendatabase-url"
+      },
+      {
+        "id": "vaultwarden/database-pool",
+        "title": "Database pool settings are in range",
+        "description": "DATABASE_MIN_CONNS and DATABASE_MAX_CONNS must be between 1 and 256 with min <= max; DATABASE_TIMEOUT and DATABASE_IDLE_TIMEOUT must be at least 1 second.",
+        "default_severity": "error",
+        "reference": "src/config.rs validate_config pool and timeout bounds",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#vaultwardendatabase-pool"
+      },
+      {
+        "id": "vaultwarden/password-iterations",
+        "title": "PASSWORD_ITERATIONS is at least 100000",
+        "description": "Vaultwarden refuses to start when PASSWORD_ITERATIONS is below 100000.",
+        "default_severity": "error",
+        "reference": "src/config.rs check_iterations",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#vaultwardenpassword-iterations"
+      },
+      {
+        "id": "vaultwarden/fill-assist-rules-url",
+        "title": "FILL_ASSIST_RULES_URL is a clean HTTPS URL",
+        "description": "The product requires an HTTPS URL with a host, no credentials, query, fragment or surrounding whitespace.",
+        "default_severity": "error",
+        "reference": "src/config.rs validate_config FILL_ASSIST_RULES_URL",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#vaultwardenfill-assist-rules-url"
+      },
+      {
+        "id": "vaultwarden/allowed-connect-src",
+        "title": "ALLOWED_CONNECT_SRC entries are HTTPS URLs",
+        "description": "Every whitespace-separated entry must start with https:// and parse as a URL.",
+        "default_severity": "error",
+        "reference": "src/config.rs validate_config ALLOWED_CONNECT_SRC",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#vaultwardenallowed-connect-src"
+      },
+      {
+        "id": "vaultwarden/signups-domains-whitelist",
+        "title": "SIGNUPS_DOMAINS_WHITELIST has no empty tokens",
+        "description": "A non-empty comma-separated domain whitelist cannot contain empty entries such as a trailing comma.",
+        "default_severity": "error",
+        "reference": "src/config.rs validate_config SIGNUPS_DOMAINS_WHITELIST",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#vaultwardensignups-domains-whitelist"
+      },
+      {
+        "id": "vaultwarden/passkey-login-extra-origins",
+        "title": "PASSKEY_LOGIN_EXTRA_ORIGINS entries are origins",
+        "description": "Each comma-separated extra origin must parse as a URL with no query or fragment and no path beyond '/'.",
+        "default_severity": "error",
+        "reference": "src/config.rs validate_config PASSKEY_LOGIN_EXTRA_ORIGINS",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#vaultwardenpasskey-login-extra-origins"
+      },
+      {
+        "id": "vaultwarden/org-creation-users",
+        "title": "ORG_CREATION_USERS contains e-mail addresses",
+        "description": "The value must be empty, all, none, or a comma-separated list where every entry contains '@'.",
+        "default_severity": "error",
+        "reference": "src/config.rs validate_config ORG_CREATION_USERS",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#vaultwardenorg-creation-users"
+      },
+      {
+        "id": "vaultwarden/push-notifications",
+        "title": "Push notifications are completely configured",
+        "description": "When PUSH_ENABLED is true, installation id and key must be set, and both PUSH_RELAY_URI and PUSH_IDENTITY_URI must be valid https:// URLs.",
+        "default_severity": "error",
+        "reference": "src/config.rs validate_config push notification checks",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#vaultwardenpush-notifications"
+      },
+      {
+        "id": "vaultwarden/sso",
+        "title": "SSO has credentials and a usable authority",
+        "description": "When SSO_ENABLED is true, SSO_CLIENT_ID, SSO_CLIENT_SECRET and SSO_AUTHORITY must be set, and the authority must be an absolute http(s) URL with a host and no query or fragment.",
+        "default_severity": "error",
+        "reference": "src/config.rs validate_config SSO checks",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#vaultwardensso"
+      },
+      {
+        "id": "vaultwarden/mfa-providers",
+        "title": "Duo and Yubico settings are complete",
+        "description": "All three Duo values are needed when any is set; Yubico needs both client id and secret key, and YUBICO_SERVER must start with https://.",
+        "default_severity": "error",
+        "reference": "src/config.rs validate_config Duo and Yubico checks",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#vaultwardenmfa-providers"
+      },
+      {
+        "id": "vaultwarden/smtp",
+        "title": "SMTP and email 2FA settings are consistent",
+        "description": "SMTP_SECURITY must be off, starttls or force_tls. Without USE_SENDMAIL, SMTP_HOST and SMTP_FROM are set together and SMTP_USERNAME/SMTP_PASSWORD as a pair. SMTP_FROM must be a valid address when mail is configured, EMAIL_TOKEN_SIZE must be at least 6, and email 2FA flags need a mail transport.",
+        "default_severity": "error",
+        "reference": "src/config.rs validate_config SMTP and email 2FA checks",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#vaultwardensmtp"
+      },
+      {
+        "id": "vaultwarden/icon-service",
+        "title": "Icon service and redirect code are supported",
+        "description": "ICON_SERVICE must be internal, bitwarden, duckduckgo, google, or a custom http URL containing exactly one {}; ICON_REDIRECT_CODE must be 301, 302, 307 or 308.",
+        "default_severity": "error",
+        "reference": "src/config.rs validate_config icon service and redirect code",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#vaultwardenicon-service"
+      },
+      {
+        "id": "vaultwarden/rate-limits",
+        "title": "Rate limits and timeouts are in range",
+        "description": "Rate-limit seconds/bursts and INVITATION_EXPIRATION_HOURS must be at least 1; TWO_FACTOR_REMEMBER_DAYS must be between 1 and 90.",
+        "default_severity": "error",
+        "reference": "src/config.rs validate_config rate limits and timeouts",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#vaultwardenrate-limits"
+      },
+      {
+        "id": "vaultwarden/trusted-proxies",
+        "title": "Trusted proxy entries are IPs or CIDRs",
+        "description": "Unless IP_HEADER_TRUSTED_PROXIES is all or local, each entry must be an IP address or CIDR range. 'all' is accepted by the product but lets any client set the trusted IP header.",
+        "default_severity": "error",
+        "reference": "src/config.rs validate_config",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#vaultwardentrusted-proxies"
+      },
+      {
+        "id": "vaultwarden/env-file",
+        "title": "Secret file variables are usable and unambiguous",
+        "description": "Vaultwarden reads KEY_FILE when KEY is unset and trims the file content; setting both KEY and KEY_FILE panics, and an unreadable KEY_FILE panics at startup.",
+        "default_severity": "error",
+        "reference": "src/util.rs get_env_str_value",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#vaultwardenenv-file"
+      },
+      {
+        "id": "vaultwarden/sendmail",
+        "title": "Sendmail command is executable",
+        "description": "When USE_SENDMAIL is true, SENDMAIL_COMMAND (or sendmail in PATH) must be found, be a file rather than a directory, and be executable on Unix.",
+        "default_severity": "error",
+        "reference": "src/config.rs validate_config sendmail check",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#vaultwardensendmail"
+      },
+      {
+        "id": "vaultwarden/feature-flags",
+        "title": "Experimental client feature flags are known",
+        "description": "EXPERIMENTAL_CLIENT_FEATURE_FLAGS entries must be in the product's SUPPORTED_FEATURE_FLAGS list; unknown flags are reported as a warning at startup.",
+        "default_severity": "warning",
+        "reference": "src/config.rs SUPPORTED_FEATURE_FLAGS",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#vaultwardenfeature-flags"
+      }
+    ]
+  },
+  {
+    "name": "zitadel",
+    "description": "ZITADEL identity platform configuration (env / dotenv)",
+    "verified_version": "a46a6e07 (2026-12-16)",
+    "source_url": "https://github.com/zitadel/zitadel",
+    "rules": [
+      {
+        "id": "zitadel/external-access",
+        "title": "External domain, ports and scheme are valid",
+        "description": "ZITADEL_PORT and ZITADEL_EXTERNALPORT must be valid TCP ports; ZITADEL_EXTERNALDOMAIN must be a bare hostname or IP (no scheme or path); invalid booleans fail config loading and plain HTTP is warned about.",
+        "default_severity": "error",
+        "reference": "cmd/defaults.yaml Port, ExternalPort, ExternalDomain, ExternalSecure; cmd/start/start.go listen and BuildHTTP",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#zitadelexternal-access"
+      },
+      {
+        "id": "zitadel/tls",
+        "title": "TLS certificate and key settings are usable",
+        "description": "When ZITADEL_TLS_ENABLED is true, a certificate and private key must be supplied via path or content; a path must exist and a path pair must load; supplying only one half of the pair is an error.",
+        "default_severity": "error",
+        "reference": "cmd/defaults.yaml TLS; cmd/tls; cmd/start/start.go config.TLS.Config()",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#zitadeltls"
+      },
+      {
+        "id": "zitadel/database",
+        "title": "PostgreSQL connection settings are valid",
+        "description": "ZITADEL_DATABASE_POSTGRES_DSN must be a postgres(ql) URL with a host; otherwise host, port, database, user and password are needed, pool sizes must be positive and MaxIdleConns cannot exceed MaxOpenConns.",
+        "default_severity": "error",
+        "reference": "cmd/defaults.yaml Database.postgres; internal/database Connect",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#zitadeldatabase"
+      },
+      {
+        "id": "zitadel/database-tls",
+        "title": "PostgreSQL TLS options are consistent",
+        "description": "The PostgreSQL SSL mode must be one of disable, allow, prefer, require, verify-ca or verify-full; verify modes require a root certificate; client cert and key must be set together.",
+        "default_severity": "error",
+        "reference": "cmd/defaults.yaml Database.postgres.User.SSL; pgx/libpq sslmode",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#zitadeldatabase-tls"
+      },
+      {
+        "id": "zitadel/instrumentation",
+        "title": "Telemetry exporters and log settings are supported",
+        "description": "Trace, metric and log exporter types must be documented values; grpc/http exporters need an endpoint; google exporters need a project id; log format and level must be supported.",
+        "default_severity": "error",
+        "reference": "cmd/defaults.yaml Instrumentation; internal/telemetry initialization",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#zitadelinstrumentation"
+      },
+      {
+        "id": "zitadel/caches",
+        "title": "Redis cache connection settings are usable",
+        "description": "When the Redis cache connector is enabled, either a redis:// or rediss:// URL with a host or an Addr must be configured.",
+        "default_severity": "error",
+        "reference": "cmd/defaults.yaml Caches.Connectors.Redis; internal/cache redis connector",
+        "help_uri": "https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md#zitadelcaches"
+      }
+    ]
+  }
+]

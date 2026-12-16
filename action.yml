@@ -1,5 +1,5 @@
 name: Preflight Security Config
-description: "Validate self-hosted security stack configs: Vaultwarden, Keycloak, Authelia, Vault, Trivy, Falco, CrowdSec and more"
+description: "Validate self-hosted security stack configs: Vaultwarden, Keycloak, Authelia, ZITADEL, Vault, Trivy, Falco and more"
 author: Amir Ghasemi
 branding:
   icon: shield
@@ -7,7 +7,7 @@ branding:
 
 inputs:
   adapter:
-    description: Configuration adapter (auto, authentik, goiabada, vaultwarden, oauth2-proxy, keycloak, authelia, vault, openbao, tetragon, falco, trivy, crowdsec)
+    description: Configuration adapter (auto, authentik, dex, goiabada, keycloak, zitadel, vaultwarden, oauth2-proxy, authelia, vault, openbao, tetragon, falco, trivy, crowdsec)
     required: false
     default: "goiabada"
   path:

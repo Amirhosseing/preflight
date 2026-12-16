@@ -64,6 +64,36 @@ func TestBaselineApplyExpiryAndMatching(t *testing.T) {
 	}
 }
 
+func TestBaselinePruneAndExpiring(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 15, 12, 0, 0, 0, time.Local)
+	b := &Baseline{Entries: []BaselineEntry{
+		{RuleID: "a/expired", Expires: "2026-12-14"},
+		{RuleID: "a/today", Expires: "2026-12-15"},
+		{RuleID: "a/soon", Expires: "2026-12-20"},
+		{RuleID: "a/later", Expires: "2027-01-10"},
+	}}
+	pruned, removed := b.Prune(now)
+	if len(removed) != 1 || removed[0].RuleID != "a/expired" {
+		t.Fatalf("removed=%+v", removed)
+	}
+	if len(pruned.Entries) != 3 || pruned.Entries[0].RuleID != "a/today" {
+		t.Fatalf("pruned=%+v", pruned)
+	}
+	expiring := b.Expiring(now, 7)
+	if len(expiring) != 2 || expiring[0].RuleID != "a/today" || expiring[1].RuleID != "a/soon" {
+		t.Fatalf("expiring=%+v", expiring)
+	}
+	if got := b.Expiring(now, 0); got != nil {
+		t.Fatalf("warn-days=0 returned %+v", got)
+	}
+	var nilBaseline *Baseline
+	empty, nilRemoved := nilBaseline.Prune(now)
+	if len(empty.Entries) != 0 || len(nilRemoved) != 0 {
+		t.Fatalf("nil prune = %+v, %+v", empty, nilRemoved)
+	}
+}
+
 func TestGenerateBaselineDeduplicatesRuleAndFile(t *testing.T) {
 	t.Parallel()
 	findings := []Finding{

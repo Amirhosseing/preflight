@@ -1,6 +1,7 @@
 ﻿# Preflight Security Config
 
 [![GitHub Marketplace](https://img.shields.io/badge/Marketplace-Preflight%20Security%20Config-blue?logo=github)](https://github.com/marketplace/actions/preflight-security-config)
+[![Docs site](https://img.shields.io/badge/docs-site-38bdf8)](https://amirhosseing.github.io/preflight/)
 [![CI](https://github.com/Amirhosseing/preflight/actions/workflows/ci.yml/badge.svg)](https://github.com/Amirhosseing/preflight/actions/workflows/ci.yml)
 [![CodeQL](https://github.com/Amirhosseing/preflight/actions/workflows/codeql.yml/badge.svg)](https://github.com/Amirhosseing/preflight/actions/workflows/codeql.yml)
 [![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/Amirhosseing/preflight/badge)](https://github.com/Amirhosseing/preflight/actions/workflows/scorecard.yml)
@@ -16,8 +17,8 @@ run with a guessable secret.
 
 ![Preflight terminal demo](docs/assets/demo.gif)
 
-Ships **12 adapters** with **107 checks**, text/JSON/SARIF/JUnit/Markdown
-output, inline GitHub Actions annotations, expiring baselines, rule provenance,
+Ships **14 adapters** with **121 checks**, text/JSON/SARIF/JUnit/Markdown/Code
+Climate/CSV/HTML output, inline GitHub Actions annotations, expiring baselines, rule provenance,
 a Docker-based GitHub Action, golden fixtures for every adapter, and release
 binaries with checksums, SBOM, and build provenance.
 
@@ -27,10 +28,10 @@ Requires Go 1.27.5+ to build from source, or Docker for the action.
 
 ```sh
 # Go install
-go install github.com/Amirhosseing/preflight/cmd/preflight@v0.3.3
+go install github.com/Amirhosseing/preflight/cmd/preflight@v0.3.4
 
 # Docker
-docker run --rm -v "$PWD:/config:ro" ghcr.io/amirhosseing/preflight:v0.3.3 \
+docker run --rm -v "$PWD:/config:ro" ghcr.io/amirhosseing/preflight:v0.3.4 \
   check -adapter vaultwarden -path /config
 
 # install script (Linux/macOS)
@@ -77,6 +78,8 @@ preflight check -adapter trivy -path .trivy.yaml
 preflight check -adapter crowdsec -path crowdsec/config.yaml
 preflight check -adapter keycloak -env-file deploy/keycloak.env
 preflight check -adapter authentik -env-file deploy/authentik.env
+preflight check -adapter dex -path deploy/dex/config.yaml
+preflight check -adapter zitadel -env-file deploy/zitadel.env
 ```
 
 For file-based adapters, `-path` accepts a directory; the adapter looks for
@@ -88,6 +91,8 @@ common default names (for example `configuration.yml`, `vault.hcl`,
 | Adapter | Interface | Checks | Example |
 | --- | --- | --- | --- |
 | `authentik` | `AUTHENTIK_*` dotenv / process environment | 12 | [examples/authentik](examples/authentik/) |
+| `dex` | Dex YAML configuration | 8 | [examples/dex](examples/dex/) |
+| `zitadel` | `ZITADEL_*` dotenv / process environment | 6 | [examples/zitadel](examples/zitadel/) |
 | `goiabada` | `GOIABADA_*` dotenv / process environment | 14 | [examples/goiabada](examples/goiabada/) |
 | `vaultwarden` | Vaultwarden dotenv / process environment | 20 | [examples/vaultwarden](examples/vaultwarden/) |
 | `oauth2-proxy` | `OAUTH2_PROXY_*` env, TOML config, or alpha YAML | 12 | [examples/oauth2-proxy](examples/oauth2-proxy/) |
@@ -121,9 +126,13 @@ the comparison and boundaries.
   `security-severity`, `help`, and `partialFingerprints`.
 - `-format junit` prints JUnit XML.
 - `-format markdown` prints a GitHub-flavored summary.
+- `-format codeclimate` prints GitLab Code Quality / Code Climate JSON.
+- `-format csv` prints a spreadsheet-friendly findings table.
+- `-format html` prints a standalone HTML report for CI artifacts.
 - `-fail-on` selects the lowest severity that exits non-zero: `error`
   (default), `warning`, `note`, or `none`.
 - `-sarif-output FILE` also writes SARIF to a file.
+- `-warn-days N` warns about active baseline entries expiring within `N` days.
 - `-github-summary` appends Markdown to `GITHUB_STEP_SUMMARY`.
 - `-github-output` writes `findings`, `errors`, `warnings`, `notes`, `adapter`,
   `adapters`, and `sarif-file` to `GITHUB_OUTPUT`.
@@ -171,6 +180,14 @@ Hand-written baseline entries are supported too:
 its expiry date; expired entries are reported on stderr and the remaining
 findings fail the run.
 
+Remove expired entries from an existing baseline and warn before active entries
+expire:
+
+```sh
+preflight baseline -prune baseline.json -output baseline.json
+preflight check -path . -baseline baseline.json -warn-days 14
+```
+
 ## Rule catalog and explanations
 
 ```sh
@@ -200,7 +217,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - id: preflight
-        uses: Amirhosseing/preflight@v0.3.3
+        uses: Amirhosseing/preflight@v0.3.4
         with:
           adapter: vaultwarden
           path: .
@@ -228,7 +245,7 @@ template or generate it in an earlier step.
 ```yaml
 repos:
   - repo: https://github.com/Amirhosseing/preflight
-    rev: v0.3.3
+    rev: v0.3.4
     hooks:
       - id: preflight
         args: [check, -adapter, goiabada, -path, ., -fail-on, error]
@@ -236,6 +253,7 @@ repos:
 
 ## Examples and docs
 
+- Searchable rule catalog site: https://amirhosseing.github.io/preflight/
 - Per-adapter examples and workflow snippets: [`examples/`](examples/)
 - CI and Kubernetes templates: [docs/ci-templates.md](docs/ci-templates.md)
 - Homebrew/Scoop manifests: [packaging/README.md](packaging/README.md)
@@ -267,7 +285,9 @@ gofmt -l .
 go vet ./...
 go test ./...
 go test ./internal/preflight -run='^$' -fuzz=FuzzFileAdapters -fuzztime=20s
+go test ./internal/preflight -run='^$' -fuzz=FuzzEnvAdapters -fuzztime=20s
 govulncheck ./...
+staticcheck ./...
 go build ./cmd/preflight
 docker build -t preflight-action .
 ```

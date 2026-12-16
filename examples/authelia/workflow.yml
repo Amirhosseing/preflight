@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: Amirhosseing/preflight@v0.3.3
+      - uses: Amirhosseing/preflight@v0.3.4
         with:
           adapter: authelia
           path: examples/authelia

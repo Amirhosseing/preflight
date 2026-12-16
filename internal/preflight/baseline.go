@@ -87,6 +87,49 @@ func (b *Baseline) Apply(findings []Finding, now time.Time) (remaining []Finding
 	return remaining, suppressed, expired
 }
 
+// Prune removes entries that have expired as of now and returns the remaining
+// baseline and the removed entries. An entry is expired at the start of the
+// day after its Expires date, matching Apply.
+func (b *Baseline) Prune(now time.Time) (Baseline, []BaselineEntry) {
+	if b == nil {
+		return Baseline{}, nil
+	}
+	today := now.Format("2006-01-02")
+	pruned := Baseline{Entries: make([]BaselineEntry, 0, len(b.Entries))}
+	var removed []BaselineEntry
+	for _, e := range b.Entries {
+		if e.Expires < today {
+			removed = append(removed, e)
+			continue
+		}
+		pruned.Entries = append(pruned.Entries, e)
+	}
+	return pruned, removed
+}
+
+// Expiring returns active entries expiring within the next days days,
+// soonest first. Entries already expired are not included.
+func (b *Baseline) Expiring(now time.Time, days int) []BaselineEntry {
+	if b == nil || days < 1 {
+		return nil
+	}
+	today := now.Format("2006-01-02")
+	limit := now.AddDate(0, 0, days).Format("2006-01-02")
+	var out []BaselineEntry
+	for _, e := range b.Entries {
+		if e.Expires >= today && e.Expires <= limit {
+			out = append(out, e)
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].Expires != out[j].Expires {
+			return out[i].Expires < out[j].Expires
+		}
+		return out[i].RuleID < out[j].RuleID
+	})
+	return out
+}
+
 // GenerateBaseline builds a baseline accepting every finding until expires.
 // Findings with the same rule and file share one entry.
 func GenerateBaseline(findings []Finding, expires time.Time, reason string) Baseline {

@@ -5,8 +5,8 @@
 Push a tag matching `v*`:
 
 ```sh
-git tag -a v0.3.3 -m "v0.3.3"
-git push origin v0.3.3
+git tag -a v0.3.4 -m "v0.3.4"
+git push origin v0.3.4
 ```
 
 The `.github/workflows/release.yml` workflow runs the tests, cross-compiles
@@ -19,15 +19,23 @@ Verify a downloaded asset with:
 
 ```sh
 sha256sum -c SHA256SUMS
-gh attestation verify preflight_0.3.3_linux_amd64 --repo Amirhosseing/preflight
+gh attestation verify preflight_0.3.4_linux_amd64 --repo Amirhosseing/preflight
 ```
+
+After assets are uploaded the release workflow runs
+`scripts/update_packaging.py --version <ver> --sums dist/SHA256SUMS` and commits
+the refreshed Homebrew formula and Scoop manifest to `main`.
 
 The `.github/workflows/publish-image.yml` workflow also builds and pushes a
-multi-architecture container image:
+multi-architecture container image with build provenance and SBOM attestations:
 
 ```sh
-docker pull ghcr.io/amirhosseing/preflight:v0.3.3
+docker pull ghcr.io/amirhosseing/preflight:v0.3.4
 ```
+
+The `.github/workflows/pages.yml` workflow builds `site/rules.json` from
+`preflight rules -format json` and deploys the static rule-catalog site to
+GitHub Pages.
 
 ## GitHub Marketplace
 
@@ -59,5 +67,5 @@ If the workflow cannot publish, build and checksum locally:
 ```sh
 GOOS=linux GOARCH=amd64 go build -trimpath -o preflight ./cmd/preflight
 sha256sum preflight > SHA256SUMS
-gh release upload v0.3.3 dist/* --clobber
+gh release upload v0.3.4 dist/* --clobber
 ```

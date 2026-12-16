@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Preflight Security Config — runtime-aware config preflight</title>
+  <meta name="description" content="Offline configuration preflight for self-hosted security stacks. 14 adapters, 121 checks, SARIF, GitHub annotations and expiring baselines.">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap nav">
+    <a class="brand" href="#top">Preflight Security Config</a>
+    <nav>
+      <a href="#catalog">Rule catalog</a>
+      <a href="https://github.com/marketplace/actions/preflight-security-config">Marketplace</a>
+      <a href="https://github.com/Amirhosseing/preflight">GitHub</a>
+      <a href="https://github.com/Amirhosseing/preflight-demo">Demo</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+  <section class="hero wrap">
+    <div class="hero-copy">
+      <p class="eyebrow">Offline · read-only · runtime-aware</p>
+      <h1>Catch self-hosted security config failures before deployment.</h1>
+      <p class="lede">Validate configuration against the rules each product enforces at startup and on write — not just a schema. 14 adapters, <span id="rule-count">121</span> checks, SARIF/JUnit/Markdown/Code Climate output, inline GitHub annotations, and expiring baselines.</p>
+      <div class="actions">
+        <a class="btn primary" href="https://github.com/marketplace/actions/preflight-security-config">Use the GitHub Action</a>
+        <a class="btn" href="https://github.com/Amirhosseing/preflight">View source</a>
+      </div>
+      <pre class="install"><code>go install github.com/Amirhosseing/preflight/cmd/preflight@v0.3.4
+preflight check -adapter auto -path deploy/</code></pre>
+    </div>
+    <img class="hero-img" src="assets/social-preview.png" alt="Preflight terminal demo">
+  </section>
+
+  <section class="wrap stats" aria-label="Project stats">
+    <div><strong id="stat-adapters">14</strong><span>adapters</span></div>
+    <div><strong id="stat-rules">121</strong><span>runtime checks</span></div>
+    <div><strong>0</strong><span>network requests</span></div>
+    <div><strong>v0.3.4</strong><span>latest release</span></div>
+  </section>
+
+  <section class="wrap" id="catalog">
+    <div class="section-head">
+      <h2>Rule catalog</h2>
+      <p>Search rules by product, ID, title, description or upstream reference.</p>
+    </div>
+    <div class="filters">
+      <input id="search" type="search" placeholder="Search rules, e.g. tls, keycloak, password…" autocomplete="off">
+      <select id="adapter-filter"><option value="">All adapters</option></select>
+    </div>
+    <div id="results" class="results" aria-live="polite"></div>
+  </section>
+</main>
+
+<footer class="wrap">
+  <p>Preflight Security Config is MIT-licensed. <a href="https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md">Full check catalog</a> · <a href="https://github.com/Amirhosseing/preflight/blob/main/docs/ci-templates.md">CI templates</a></p>
+</footer>
+<script src="app.js"></script>
+</body>
+</html>

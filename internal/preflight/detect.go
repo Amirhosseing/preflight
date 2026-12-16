@@ -3,6 +3,7 @@ package preflight
 import (
 	"bytes"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -91,6 +92,8 @@ func detectEnvAdapters(env Env) []Detection {
 		switch {
 		case strings.HasPrefix(key, "AUTHENTIK_"):
 			found["authentik"] = true
+		case strings.HasPrefix(key, "ZITADEL_"):
+			found["zitadel"] = true
 		case strings.HasPrefix(key, "GOIABADA_"):
 			found["goiabada"] = true
 		case strings.HasPrefix(key, "KC_"):
@@ -119,10 +122,7 @@ var vaultwardenSignatureKeys = map[string]bool{
 }
 
 func isVaultwardenSignatureKey(key string) bool {
-	if vaultwardenSignatureKeys[key] {
-		return true
-	}
-	return false
+	return vaultwardenSignatureKeys[key]
 }
 
 func detectFile(path string) ([]string, bool) {
@@ -171,7 +171,7 @@ func detectFile(path string) ([]string, bool) {
 			return names, true
 		}
 		// Filename hints resolve empty or ambiguous prefixes.
-		for _, name := range []string{"authentik", "goiabada", "vaultwarden", "oauth2-proxy", "keycloak"} {
+		for _, name := range []string{"authentik", "zitadel", "goiabada", "vaultwarden", "oauth2-proxy", "keycloak"} {
 			if strings.HasPrefix(base, name) {
 				return []string{name}, true
 			}
@@ -181,10 +181,53 @@ func detectFile(path string) ([]string, bool) {
 }
 
 func detectYAML(base string, raw []byte) (string, bool) {
-	var root map[string]any
-	if err := yaml.Unmarshal(bytes.TrimPrefix(raw, []byte{0xef, 0xbb, 0xbf}), &root); err != nil || root == nil {
+	return detectYAMLBytes(base, raw, 0)
+}
+
+func detectYAMLBytes(base string, raw []byte, depth int) (string, bool) {
+	if depth > 2 {
 		return "", false
 	}
+	dec := yaml.NewDecoder(bytes.NewReader(bytes.TrimPrefix(raw, []byte{0xef, 0xbb, 0xbf})))
+	for {
+		var root map[string]any
+		err := dec.Decode(&root)
+		if err == io.EOF {
+			return "", false
+		}
+		if err != nil {
+			return "", false
+		}
+		if root == nil {
+			continue
+		}
+		if normalized, ok := normalizeYAML(root).(map[string]any); ok {
+			root = normalized
+		}
+		if adapter, ok := detectYAMLRoot(base, root); ok {
+			return adapter, true
+		}
+		// Kubernetes ConfigMaps and Secrets wrap the real config file in a
+		// string value under data or stringData; inspect those too.
+		for _, field := range []string{"data", "stringData"} {
+			data, ok := root[field].(map[string]any)
+			if !ok {
+				continue
+			}
+			for key, value := range data {
+				text, ok := value.(string)
+				if !ok || strings.TrimSpace(text) == "" {
+					continue
+				}
+				if adapter, ok := detectYAMLBytes(strings.ToLower(filepath.Base(key)), []byte(text), depth+1); ok {
+					return adapter, true
+				}
+			}
+		}
+	}
+}
+
+func detectYAMLRoot(base string, root map[string]any) (string, bool) {
 	has := func(keys ...string) bool {
 		for _, k := range keys {
 			if _, ok := root[k]; ok {
@@ -192,6 +235,12 @@ func detectYAML(base string, raw []byte) (string, bool) {
 			}
 		}
 		return false
+	}
+	// Dex configs have issuer + storage and at least one of web/connectors/staticClients;
+	// the filename hint catches minimal configs that only set issuer and storage.
+	if (has("issuer") && has("storage") && (has("web", "connectors", "staticClients") || strings.Contains(base, "dex"))) ||
+		(strings.Contains(base, "dex") && has("issuer", "web", "storage")) {
+		return "dex", true
 	}
 	// Filename hints first for otherwise ambiguous files.
 	if strings.Contains(base, "alpha") && has("providers", "upstreamConfig", "injectRequestHeaders") {
