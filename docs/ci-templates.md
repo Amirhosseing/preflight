@@ -8,7 +8,7 @@ templates run the same offline container image or CLI.
 ```yaml
 preflight:
   image:
-    name: ghcr.io/amirhosseing/preflight:v0.3.4
+    name: ghcr.io/amirhosseing/preflight:v0.4.0
     entrypoint: [""]
   script:
     - preflight check -adapter auto -path deploy/ -format codeclimate -output gl-code-quality-report.json -fail-on error
@@ -35,7 +35,7 @@ pool:
 steps:
   - script: |
       docker run --rm -v "$(Build.SourcesDirectory):/config:ro" \
-        ghcr.io/amirhosseing/preflight:v0.3.4 \
+        ghcr.io/amirhosseing/preflight:v0.4.0 \
         check -adapter auto -path /config -format sarif -output /config/preflight.sarif -fail-on error
     displayName: Preflight config check
 ```
@@ -52,7 +52,7 @@ read-only.
 ```yaml
 initContainers:
   - name: preflight
-    image: ghcr.io/amirhosseing/preflight:v0.3.4
+    image: ghcr.io/amirhosseing/preflight:v0.4.0
     args:
       - check
       - -adapter=auto
@@ -80,7 +80,7 @@ values file in CI before `helm upgrade`.
 ## Docker Compose / local
 
 ```sh
-docker run --rm -v "$PWD:/config:ro" ghcr.io/amirhosseing/preflight:v0.3.4 \
+docker run --rm -v "$PWD:/config:ro" ghcr.io/amirhosseing/preflight:v0.4.0 \
   check -adapter auto -path /config -fail-on error
 ```
 

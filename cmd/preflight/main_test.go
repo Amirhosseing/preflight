@@ -210,7 +210,7 @@ func TestRunGithubSummary(t *testing.T) {
 	summary := filepath.Join(t.TempDir(), "summary.md")
 	t.Setenv("GITHUB_STEP_SUMMARY", summary)
 	var out, errBuf bytes.Buffer
-	code := run([]string{"check", "-env-file", bad, "-github-summary"}, &out, &errBuf)
+	code := run([]string{"check", "-env-file", bad, "-adapter", "goiabada", "-github-summary"}, &out, &errBuf)
 	if code != 1 {
 		t.Fatalf("exit=%d, want 1", code)
 	}
@@ -279,7 +279,7 @@ func TestRunGithubOutputs(t *testing.T) {
 	sarifPath := filepath.Join(t.TempDir(), "out.sarif")
 	t.Setenv("GITHUB_OUTPUT", outputPath)
 	var out, errBuf bytes.Buffer
-	code := run([]string{"check", "-env-file", bad, "-github-output", "-sarif-output", sarifPath}, &out, &errBuf)
+	code := run([]string{"check", "-env-file", bad, "-adapter", "goiabada", "-github-output", "-sarif-output", sarifPath}, &out, &errBuf)
 	if code != 1 {
 		t.Fatalf("exit=%d, want 1", code)
 	}
@@ -379,5 +379,35 @@ func TestRunCheckWarnDays(t *testing.T) {
 	code = run([]string{"check", "-env-file", envFile, "-warn-days", "-1"}, &out2, &err2)
 	if code != 2 {
 		t.Fatalf("negative warn-days exit=%d, want 2", code)
+	}
+}
+
+func TestCheckDefaultsToAuto(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, ".env"), []byte(validEnvContent()), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out, errBuf bytes.Buffer
+	code := run([]string{"check", "-path", dir, "-fail-on", "none"}, &out, &errBuf)
+	if code != 0 {
+		t.Fatalf("default check exit=%d stdout=%s stderr=%s", code, out.String(), errBuf.String())
+	}
+	if !strings.Contains(out.String(), "preflight auto:") {
+		t.Fatalf("default check did not use auto detection: %s", out.String())
+	}
+}
+
+func TestDoctorJSON(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, ".env"), []byte(validEnvContent()), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out, errBuf bytes.Buffer
+	code := run([]string{"doctor", "-path", dir, "-format", "json"}, &out, &errBuf)
+	if code != 0 {
+		t.Fatalf("doctor exit=%d stderr=%s", code, errBuf.String())
+	}
+	if !strings.Contains(out.String(), `"adapter": "goiabada"`) || !strings.Contains(out.String(), `"rules":`) {
+		t.Fatalf("doctor output missing adapter details: %s", out.String())
 	}
 }

@@ -7,9 +7,9 @@ branding:
 
 inputs:
   adapter:
-    description: Configuration adapter (auto, authentik, dex, goiabada, keycloak, zitadel, vaultwarden, oauth2-proxy, authelia, vault, openbao, tetragon, falco, trivy, crowdsec)
+    description: Configuration adapter, comma-separated adapters, or auto
     required: false
-    default: "goiabada"
+    default: "auto"
   path:
     description: Directory containing the config file, or a path to a config file
     required: false
@@ -46,6 +46,22 @@ inputs:
     description: Emit GitHub Actions annotations so findings appear inline in the workflow log
     required: false
     default: "true"
+  allow-empty:
+    description: Succeed when no configuration is found
+    required: false
+    default: "false"
+  exclude:
+    description: Comma-separated path globs to skip
+    required: false
+    default: ""
+  changed-only:
+    description: Only scan files changed in git
+    required: false
+    default: "false"
+  since:
+    description: Git ref for changed-only (default: working tree)
+    required: false
+    default: ""
 
 outputs:
   findings:
@@ -78,3 +94,7 @@ runs:
     - -github-summary=${{ inputs.github-summary }}
     - -github-output=${{ inputs.github-output }}
     - -annotations=${{ inputs.annotations }}
+    - -allow-empty=${{ inputs.allow-empty }}
+    - -exclude=${{ inputs.exclude }}
+    - -changed-only=${{ inputs.changed-only }}
+    - -since=${{ inputs.since }}

@@ -1,0 +1,158 @@
+name: Preflight Security Config (composite)
+description: Run Preflight without Docker on any GitHub runner and optionally post a sticky pull request summary
+author: Amir Ghasemi
+branding:
+  icon: shield
+  color: blue
+
+inputs:
+  adapter:
+    description: Adapter, comma-separated adapters, or auto
+    required: false
+    default: "auto"
+  path:
+    description: Directory containing config, or a config file
+    required: false
+    default: "."
+  env-file:
+    description: Explicit dotenv/config file (overrides path)
+    required: false
+    default: ""
+  from-env:
+    description: Read the process environment instead of a file
+    required: false
+    default: "false"
+  baseline:
+    description: Optional JSON baseline of accepted findings
+    required: false
+    default: ""
+  fail-on:
+    description: Exit non-zero on findings at or above this severity (error, warning, note, none)
+    required: false
+    default: "error"
+  sarif-output:
+    description: Path for the SARIF report; empty to skip
+    required: false
+    default: "preflight.sarif"
+  github-summary:
+    description: Append a Markdown summary to the GitHub step summary
+    required: false
+    default: "true"
+  github-output:
+    description: Expose finding counts and adapter names as Action outputs
+    required: false
+    default: "true"
+  annotations:
+    description: Emit inline GitHub Actions annotations
+    required: false
+    default: "true"
+  comment:
+    description: Post or update a sticky pull request comment with the report
+    required: false
+    default: "false"
+
+outputs:
+  findings:
+    description: Number of remaining findings
+    value: ${{ steps.scan.outputs.findings }}
+  errors:
+    description: Number of error-severity findings
+    value: ${{ steps.scan.outputs.errors }}
+  warnings:
+    description: Number of warning-severity findings
+    value: ${{ steps.scan.outputs.warnings }}
+  notes:
+    description: Number of note-severity findings
+    value: ${{ steps.scan.outputs.notes }}
+  adapter:
+    description: Adapter requested for the check (or auto)
+    value: ${{ steps.scan.outputs.adapter }}
+  adapters:
+    description: Comma-separated list of adapters that ran
+    value: ${{ steps.scan.outputs.adapters }}
+  sarif-file:
+    description: Path to the SARIF report
+    value: ${{ steps.scan.outputs.sarif-file }}
+  exit-code:
+    description: Preflight exit code (0, 1 or 2)
+    value: ${{ steps.scan.outputs.exit-code }}
+
+runs:
+  using: composite
+  steps:
+    - name: Install preflight (Linux/macOS)
+      if: runner.os != 'Windows'
+      shell: bash
+      run: |
+        repo="${{ github.action_repository }}"
+        ref="${{ github.action_ref }}"
+        if [ -z "$repo" ]; then repo="Amirhosseing/preflight"; fi
+        if [ -z "$ref" ]; then ref="main"; fi
+        curl -fsSL "https://raw.githubusercontent.com/$repo/$ref/scripts/install.sh" \
+          | PREFLIGHT_INSTALL_DIR="$RUNNER_TEMP/preflight-bin" sh
+        echo "$RUNNER_TEMP/preflight-bin" >> "$GITHUB_PATH"
+    - name: Install preflight (Windows)
+      if: runner.os == 'Windows'
+      shell: pwsh
+      run: |
+        $repo = "${{ github.action_repository }}"
+        $ref = "${{ github.action_ref }}"
+        if (-not $repo) { $repo = "Amirhosseing/preflight" }
+        if (-not $ref) { $ref = "main" }
+        $dir = Join-Path $env:RUNNER_TEMP "preflight-bin"
+        $script = Join-Path $env:RUNNER_TEMP "install.ps1"
+        Invoke-WebRequest "https://raw.githubusercontent.com/$repo/$ref/scripts/install.ps1" -OutFile $script -UseBasicParsing
+        & $script -InstallDir $dir
+        Add-Content -Path $env:GITHUB_PATH -Value $dir
+    - name: Run preflight
+      id: scan
+      shell: bash
+      continue-on-error: true
+      env:
+        INPUT_ADAPTER: ${{ inputs.adapter }}
+        INPUT_PATH: ${{ inputs.path }}
+        INPUT_ENV_FILE: ${{ inputs.env-file }}
+        INPUT_FROM_ENV: ${{ inputs.from-env }}
+        INPUT_BASELINE: ${{ inputs.baseline }}
+        INPUT_FAIL_ON: ${{ inputs.fail-on }}
+        INPUT_SARIF_OUTPUT: ${{ inputs.sarif-output }}
+        INPUT_GITHUB_SUMMARY: ${{ inputs.github-summary }}
+        INPUT_GITHUB_OUTPUT: ${{ inputs.github-output }}
+        INPUT_ANNOTATIONS: ${{ inputs.annotations }}
+      run: |
+        set -uo pipefail
+        report="$RUNNER_TEMP/preflight-report.md"
+        args=(check -adapter "$INPUT_ADAPTER" -path "$INPUT_PATH" -format markdown -fail-on "$INPUT_FAIL_ON")
+        if [ -n "${INPUT_ENV_FILE:-}" ]; then args+=(-env-file "${INPUT_ENV_FILE:-}"); fi
+        if [ "$INPUT_FROM_ENV" = "true" ]; then args+=(-from-env); fi
+        if [ -n "${INPUT_BASELINE:-}" ]; then args+=(-baseline "${INPUT_BASELINE:-}"); fi
+        if [ -n "${INPUT_SARIF_OUTPUT:-}" ]; then args+=(-sarif-output "${INPUT_SARIF_OUTPUT:-}"); fi
+        if [ "$INPUT_ANNOTATIONS" = "true" ]; then args+=(-annotations); fi
+        if [ "$INPUT_GITHUB_SUMMARY" = "true" ]; then args+=(-github-summary); fi
+        if [ "$INPUT_GITHUB_OUTPUT" = "true" ]; then args+=(-github-output); fi
+        preflight "${args[@]}" > "$report"
+        code=$?
+        cat "$report"
+        echo "exit-code=$code" >> "$GITHUB_OUTPUT"
+        exit $code
+    - name: Comment on pull request
+      if: always() && inputs.comment == 'true' && github.event.pull_request.number != ''
+      shell: bash
+      continue-on-error: true
+      env:
+        GH_TOKEN: ${{ github.token }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+      run: |
+        body="$RUNNER_TEMP/preflight-comment.md"
+        printf '<!-- preflight-report -->\n\n' > "$body"
+        cat "$RUNNER_TEMP/preflight-report.md" >> "$body"
+        id="$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments" --jq '.[] | select(.body | contains("<!-- preflight-report -->")) | .id' | head -n1)"
+        if [ -n "$id" ]; then
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -f "body=$(cat "$body")" >/dev/null
+        else
+          gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments" -f "body=$(cat "$body")" >/dev/null
+        fi
+    - name: Propagate findings
+      if: steps.scan.outputs.exit-code != '0'
+      shell: bash
+      run: exit "${{ steps.scan.outputs.exit-code }}"

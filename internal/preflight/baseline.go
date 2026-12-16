@@ -24,6 +24,7 @@ type BaselineEntry struct {
 	MessageContains string `json:"message_contains,omitempty"`
 	Expires         string `json:"expires"`
 	Reason          string `json:"reason,omitempty"`
+	Owner           string `json:"owner,omitempty"`
 }
 
 // LoadBaseline reads and validates a baseline JSON file.
@@ -133,6 +134,12 @@ func (b *Baseline) Expiring(now time.Time, days int) []BaselineEntry {
 // GenerateBaseline builds a baseline accepting every finding until expires.
 // Findings with the same rule and file share one entry.
 func GenerateBaseline(findings []Finding, expires time.Time, reason string) Baseline {
+	return GenerateBaselineWithOwner(findings, expires, reason, "")
+}
+
+// GenerateBaselineWithOwner builds a baseline and records an optional owner
+// for each accepted risk.
+func GenerateBaselineWithOwner(findings []Finding, expires time.Time, reason, owner string) Baseline {
 	date := expires.Format("2006-01-02")
 	seen := map[string]bool{}
 	var entries []BaselineEntry
@@ -147,6 +154,7 @@ func GenerateBaseline(findings []Finding, expires time.Time, reason string) Base
 			File:    filepath.ToSlash(f.File),
 			Expires: date,
 			Reason:  reason,
+			Owner:   owner,
 		})
 	}
 	sort.Slice(entries, func(i, j int) bool {

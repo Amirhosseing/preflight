@@ -8,4 +8,4 @@ preflight check -adapter authelia -env-file configuration.yml
 ```
 
 See [workflow.yml](workflow.yml) for a GitHub Actions workflow using
-`Amirhosseing/preflight@v0.3.4`.
+`Amirhosseing/preflight@v0.4.0`.

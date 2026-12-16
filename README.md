@@ -28,10 +28,10 @@ Requires Go 1.27.5+ to build from source, or Docker for the action.
 
 ```sh
 # Go install
-go install github.com/Amirhosseing/preflight/cmd/preflight@v0.3.4
+go install github.com/Amirhosseing/preflight/cmd/preflight@v0.4.0
 
 # Docker
-docker run --rm -v "$PWD:/config:ro" ghcr.io/amirhosseing/preflight:v0.3.4 \
+docker run --rm -v "$PWD:/config:ro" ghcr.io/amirhosseing/preflight:v0.4.0 \
   check -adapter vaultwarden -path /config
 
 # install script (Linux/macOS)
@@ -49,18 +49,19 @@ scoop bucket add preflight https://github.com/Amirhosseing/preflight
 scoop install preflight
 ```
 
-Check the goiabada `.env` in the current directory (the default adapter):
+Detect and check every adapter config under the current directory (the default):
 
 ```sh
 preflight check
+preflight check -path deploy/
+preflight check -from-env
 ```
 
-Let preflight detect adapter configs under a directory or inside a process
-environment:
+Run a specific adapter, or several adapters in one report:
 
 ```sh
-preflight check -adapter auto -path deploy/
-preflight check -adapter auto -from-env
+preflight check -adapter vaultwarden -path /srv/vaultwarden
+preflight check -adapter keycloak,authelia -path deploy/
 ```
 
 Check other adapters directly:
@@ -145,13 +146,48 @@ the comparison and boundaries.
 | `1` | At least one finding at or above `-fail-on` |
 | `2` | Usage, input, or I/O error |
 
+## Workflow controls
+
+Commit policy defaults in `.preflight.yaml` instead of repeating flags:
+
+```yaml
+adapter: [keycloak, authelia]
+fail-on: warning
+profile: hardened            # baseline=error, hardened=warning, strict=note
+exclude:
+  - vendor/**
+  - testdata/**
+baseline: .preflight-baseline.json
+changed-only: true
+since: origin/main
+allow-empty: true
+```
+
+```sh
+preflight check -path . -changed-only -since origin/main
+preflight check -path . -exclude 'vendor/**,testdata/**'
+preflight doctor -path deploy/            # show detected adapter/config pairs
+preflight doctor -path deploy/ -format json
+```
+
+Inline waivers avoid regenerating a baseline for one accepted finding:
+
+```yaml
+# preflight:ignore dex/tls-options owner=@platform reason="internal" expires=2027-01-01
+issuer: https://dex.example.com
+```
+
+`preflight:ignore-file RULE-ID` accepts a rule for the whole file. Use `*` as
+the rule ID to accept every rule. Expired directives stop suppressing and are
+reported on stderr.
+
 ## Baselines with expiry
 
-Generate a baseline from current findings:
+Generate a baseline from current findings, with an owner and reason:
 
 ```sh
 preflight baseline -adapter goiabada -path . -days 30 \
-  -reason "SEC-123 rotation tracked" -output baseline.json
+  -owner @platform -reason "SEC-123 rotation tracked" -output baseline.json
 ```
 
 Or use `-expires YYYY-MM-DD`. Suppress accepted findings with:
@@ -169,7 +205,8 @@ Hand-written baseline entries are supported too:
       "rule_id": "goiabada/weak-client-secret",
       "file": ".env",
       "expires": "2027-03-31",
-      "reason": "rotation tracked in SEC-123"
+      "reason": "rotation tracked in SEC-123",
+      "owner": "@platform"
     }
   ]
 }
@@ -202,6 +239,9 @@ documentation link.
 
 ## GitHub Action
 
+Use `@v0` for the latest 0.x release, or pin an exact tag such as `@v0.4.0`.
+Docker action (Linux runners):
+
 ```yaml
 name: Config preflight
 
@@ -217,9 +257,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - id: preflight
-        uses: Amirhosseing/preflight@v0.3.4
+        uses: Amirhosseing/preflight@v0
         with:
-          adapter: vaultwarden
+          adapter: auto
           path: .
           fail-on: error
           sarif-output: preflight.sarif
@@ -231,21 +271,53 @@ jobs:
           sarif_file: ${{ steps.preflight.outputs.sarif-file }}
 ```
 
-Inputs: `adapter` (including `auto`, which runs every adapter matched by a
-config or environment), `path`, `env-file`, `from-env`, `baseline`, `fail-on`,
-`sarif-output`, `github-summary`, `github-output`, and `annotations`.
+Composite action (Linux, macOS and Windows runners; no Docker), with an
+optional sticky pull request comment:
+
+```yaml
+permissions:
+  contents: read
+  pull-requests: write
+
+steps:
+  - uses: actions/checkout@v4
+  - uses: Amirhosseing/preflight/composite@v0
+    with:
+      adapter: auto
+      path: .
+      comment: "true"
+      fail-on: error
+```
+
+Inputs: `adapter` (including `auto`, or comma-separated adapters), `path`,
+`env-file`, `from-env`, `baseline`, `fail-on`, `sarif-output`,
+`github-summary`, `github-output`, `annotations`; composite adds `comment`.
 Outputs: `findings`, `errors`, `warnings`, `notes`, `adapter`, `adapters`,
 `sarif-file`.
 
 Do not commit real `.env` files or secrets; point the action at a checked-in
 template or generate it in an earlier step.
 
+## Release verification
+
+Releases include `SHA256SUMS`, `SHA256SUMS.sigstore.json` and
+`sbom.cdx.json`. Verify with cosign keyless verification:
+
+```sh
+cosign verify-blob \
+  --bundle SHA256SUMS.sigstore.json \
+  --certificate-identity-regexp 'https://github.com/Amirhosseing/preflight/.*' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  SHA256SUMS
+sha256sum -c SHA256SUMS --ignore-missing
+```
+
 ## Pre-commit
 
 ```yaml
 repos:
   - repo: https://github.com/Amirhosseing/preflight
-    rev: v0.3.4
+    rev: v0.4.0
     hooks:
       - id: preflight
         args: [check, -adapter, goiabada, -path, ., -fail-on, error]
