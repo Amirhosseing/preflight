@@ -254,6 +254,7 @@ repos:
 ## Examples and docs
 
 - Searchable rule catalog site: https://amirhosseing.github.io/preflight/
+- Companion project for AI coding agents and MCP servers: [Agent Preflight](https://github.com/Amirhosseing/agent-preflight) — offline checks with zero server execution
 - Per-adapter examples and workflow snippets: [`examples/`](examples/)
 - CI and Kubernetes templates: [docs/ci-templates.md](docs/ci-templates.md)
 - Homebrew/Scoop manifests: [packaging/README.md](packaging/README.md)
