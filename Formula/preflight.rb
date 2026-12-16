@@ -25,7 +25,7 @@ class Preflight < Formula
   end
 
   def install
-    bin.install Dir["preflight_0.3.3_*"].first => "preflight"
+    bin.install Dir["preflight_*"].first => "preflight"
   end
 
   test do

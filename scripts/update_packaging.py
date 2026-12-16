@@ -41,6 +41,7 @@ def render_formula(current: str, version: str, sums: dict[str, str]) -> str:
     out = re.sub(r'(?m)^(\s*version\s+)"[^"]+"', rf'\g<1>"{version}"', out)
     out = re.sub(r'(releases/download/)v[^/]+/', rf'\g<1>v{version}/', out)
     out = re.sub(r'preflight_[0-9A-Za-z.+-]+_([a-z0-9_]+)', rf'preflight_{version}_\1', out)
+    out = re.sub(r'preflight_[0-9A-Za-z.+-]+_\*', 'preflight_*', out)
     out = re.sub(r'"preflight [0-9A-Za-z.+-]+"', f'"preflight {version}"', out)
     # Replace each sha256 line with the digest of the asset URL immediately above it.
     lines = out.splitlines()

@@ -39,6 +39,11 @@ jobs:
                 -o "$out" ./cmd/preflight
             done
           done
+      - name: Stage install scripts
+        run: |
+          set -e
+          cp scripts/install.sh dist/install.sh
+          cp scripts/install.ps1 dist/install.ps1
       - name: Generate CycloneDX SBOM
         env:
           PREFLIGHT_VERSION: ${{ github.ref_name }}
