@@ -72,3 +72,7 @@ footer { border-top: 1px solid var(--border); color: var(--dim); font-size: 13px
   .stats { grid-template-columns: repeat(2, 1fr); }
   .nav { height: auto; padding: 12px 24px; flex-wrap: wrap; }
 }
+
+#render { padding-top: 8px; padding-bottom: 32px; }
+.hero-note { color: var(--muted); font-size: 14px; margin-top: 12px; max-width: 78ch; }
+

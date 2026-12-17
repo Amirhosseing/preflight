@@ -1,0 +1,27 @@
+issuer: https://dex.example.com
+storage:
+  type: sqlite3
+  config:
+    file: /var/dex/dex.db
+web:
+  http: 0.0.0.0:5556
+  tlsMinVersion: "1.2"
+  tlsMaxVersion: "1.3"
+oauth2:
+  grantTypes:
+    - authorization_code
+    - refresh_token
+  responseTypes:
+    - code
+  pkce:
+    enforce: true
+    codeChallengeMethodsSupported:
+      - S256
+staticClients:
+  - id: example-app
+    secret: example-secret
+    redirectURIs:
+      - https://app.example.com/callback
+connectors:
+  - type: oidc
+    id: oidc

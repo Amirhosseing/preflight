@@ -1,0 +1,10 @@
+format: table
+report: all
+severity: HIGH,CRITICAL
+scan:
+  scanners:
+    - vuln
+    - secret
+  detection-priority: precise
+db:
+  skip-update: true

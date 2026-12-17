@@ -13,6 +13,29 @@ brew install preflight
 The formula lives at [`Formula/preflight.rb`](../Formula/preflight.rb) and uses
 the checksummed release binaries.
 
+## Docker
+
+```sh
+docker build -t preflight .
+docker run --rm -v "$PWD:/github/workspace" preflight check -adapter auto -path .
+docker run --rm -v "$PWD:/github/workspace" preflight render -path deploy/dex -check
+```
+
+The image is a scratch build with the static binary and serves both the Docker
+GitHub Action (`action` subcommand, driven by `INPUT_*` variables) and direct CLI
+use.
+
+## Runtime harness
+
+The compatibility harness is a separate binary so it never ships with the scanner:
+
+```sh
+go run ./cmd/preflight-harness -manifest harness/manifest.yaml -plan
+go run ./cmd/preflight-harness -manifest harness/manifest.yaml -adapter dex
+```
+
+Images are pinned by digest in [`harness/manifest.yaml`](../harness/manifest.yaml).
+
 ## Scoop (Windows)
 
 ```powershell

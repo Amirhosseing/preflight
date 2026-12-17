@@ -28,10 +28,10 @@ Requires Go 1.27.5+ to build from source, or Docker for the action.
 
 ```sh
 # Go install
-go install github.com/Amirhosseing/preflight/cmd/preflight@v0.4.1
+go install github.com/Amirhosseing/preflight/cmd/preflight@v0.5.0
 
 # Docker
-docker run --rm -v "$PWD:/config:ro" ghcr.io/amirhosseing/preflight:v0.4.1 \
+docker run --rm -v "$PWD:/config:ro" ghcr.io/amirhosseing/preflight:v0.5.0 \
   check -adapter vaultwarden -path /config
 
 # install script (Linux/macOS)
@@ -108,6 +108,47 @@ common default names (for example `configuration.yml`, `vault.hcl`,
 
 Each adapter records the upstream version its rules were verified against; run
 `preflight rules` to see it.
+
+## Helm and Kustomize rendering
+
+Charts and Kustomize bases usually run with non-default values. `preflight render`
+resolves them locally — no `helm`, `kustomize`, `kubectl`, cluster or network
+access — and then checks the rendered configuration:
+
+```sh
+preflight render -path deploy/falco -format yaml
+preflight render -path deploy/falco -values values-prod.yaml -set falco.priority=notice -check
+preflight render -path deploy/dex -namespace identity -check -format json
+preflight render -path deploy/keycloak -output-dir rendered/
+```
+
+Helm support covers `Chart.yaml` metadata, `values.yaml`, `-values` overlays,
+`-set` overrides (including `list[0].field`), `.Release`/`.Chart`, and the
+template helpers configuration charts use (`default`, `quote`, `toYaml`,
+`indent`, `nindent`, `required`, …). Kustomize support covers local `resources`,
+nested directories, `configMapGenerator`/`secretGenerator`, `namePrefix`,
+`nameSuffix` and `namespace`. Embedded `*.yaml` payloads inside rendered
+`ConfigMap`/`Secret` objects are handed to the adapters, so a rendered
+`falco.yaml` or Dex `config.yaml` is validated like a standalone file.
+
+See [docs/render.md](docs/render.md) and
+[examples/render](examples/render/).
+
+## Runtime compatibility harness
+
+Every rule is derived from the product's own validation code, but products
+change. An opt-in harness starts a pinned container image with a fixture and
+checks that the product and Preflight agree:
+
+```sh
+go run ./cmd/preflight-harness -manifest harness/manifest.yaml -plan
+go run ./cmd/preflight-harness -manifest harness/manifest.yaml -adapter dex
+```
+
+Images are pinned by tag and digest, fixtures live under
+[harness/fixtures](harness/fixtures/), and a weekly workflow reports drift as a
+single tracking issue. See [docs/harness.md](docs/harness.md). The harness is
+never part of `preflight check`; it only runs when you ask for it.
 
 ## Why Preflight?
 
@@ -239,7 +280,7 @@ documentation link.
 
 ## GitHub Action
 
-Use `@v0` for the latest 0.x release, or pin an exact tag such as `@v0.4.1`.
+Use `@v0` for the latest 0.x release, or pin an exact tag such as `@v0.5.0`.
 Docker action (Linux runners):
 
 ```yaml
@@ -317,7 +358,7 @@ sha256sum -c SHA256SUMS --ignore-missing
 ```yaml
 repos:
   - repo: https://github.com/Amirhosseing/preflight
-    rev: v0.4.1
+    rev: v0.5.0
     hooks:
       - id: preflight
         args: [check, -adapter, goiabada, -path, ., -fail-on, error]

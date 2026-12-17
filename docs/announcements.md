@@ -6,7 +6,18 @@ same text everywhere.
 
 Marketplace: https://github.com/marketplace/actions/preflight-security-config
 Repository: https://github.com/Amirhosseing/preflight
-Release: https://github.com/Amirhosseing/preflight/releases/tag/v0.3.4
+Release: https://github.com/Amirhosseing/preflight/releases/tag/v0.5.0
+
+## v0.5.0 highlights
+
+- `preflight render` resolves Helm values and Kustomize generators locally, then
+  checks the rendered configuration with the existing adapters. No helm,
+  kustomize, kubectl, cluster credentials or network access.
+- The opt-in runtime harness starts pinned product images against fixtures and
+  compares the result with the static verdict, so rules stay honest as upstream
+  projects change. Weekly workflow reports drift in one tracking issue.
+- The Docker Action now takes a `command` input (`check` or `render`), so chart
+  validation uses the same pinned image.
 
 ## Show HN
 

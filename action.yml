@@ -6,6 +6,10 @@ branding:
   color: blue
 
 inputs:
+  command:
+    description: "Subcommand to run: check or render"
+    required: false
+    default: "check"
   adapter:
     description: Configuration adapter, comma-separated adapters, or auto
     required: false
@@ -62,6 +66,34 @@ inputs:
     description: "Git ref for changed-only (default: working tree)"
     required: false
     default: ""
+  values:
+    description: "Comma-separated Helm values overlays (render command)"
+    required: false
+    default: ""
+  set:
+    description: "Comma-separated Helm overrides, e.g. image.tag=26.0 (render command)"
+    required: false
+    default: ""
+  namespace:
+    description: "Namespace written into rendered objects (render command)"
+    required: false
+    default: ""
+  format:
+    description: "Render report format: yaml, json or markdown"
+    required: false
+    default: "yaml"
+  check:
+    description: "Run the detected adapters against rendered output (render command)"
+    required: false
+    default: "true"
+  output:
+    description: "Write the rendered report to this file (render command)"
+    required: false
+    default: ""
+  output-dir:
+    description: "Write each rendered document to this directory (render command)"
+    required: false
+    default: ""
 
 outputs:
   findings:
@@ -83,18 +115,4 @@ runs:
   using: docker
   image: Dockerfile
   args:
-    - check
-    - -adapter=${{ inputs.adapter }}
-    - -path=${{ inputs.path }}
-    - -env-file=${{ inputs.env-file }}
-    - -from-env=${{ inputs.from-env }}
-    - -baseline=${{ inputs.baseline }}
-    - -fail-on=${{ inputs.fail-on }}
-    - -sarif-output=${{ inputs.sarif-output }}
-    - -github-summary=${{ inputs.github-summary }}
-    - -github-output=${{ inputs.github-output }}
-    - -annotations=${{ inputs.annotations }}
-    - -allow-empty=${{ inputs.allow-empty }}
-    - -exclude=${{ inputs.exclude }}
-    - -changed-only=${{ inputs.changed-only }}
-    - -since=${{ inputs.since }}
+    - action

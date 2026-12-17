@@ -1,0 +1,10 @@
+providers:
+  - id: oidc
+    provider: bogus
+    clientID: client-id
+upstreamConfig:
+  upstreams:
+    - id: app
+      uri: ftp://bad
+server:
+  secureBindAddress: ":443"

@@ -1,0 +1,8 @@
+format: table
+report: all
+severity: HIGH,SEVERE
+scan:
+  scanners:
+    - vuln
+db:
+  skip-update: true

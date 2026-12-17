@@ -1,0 +1,12 @@
+# Default values are safe: HTTPS issuer, TLS 1.2 minimum, S256 PKCE.
+issuer: https://dex.example.com
+storage: kubernetes
+tlsMinVersion: "1.2"
+tlsMaxVersion: "1.3"
+pkce: S256
+web:
+  http: 0.0.0.0:5556
+staticClient:
+  id: example-app
+  secret: example-secret
+  redirectURI: https://app.example.com/callback

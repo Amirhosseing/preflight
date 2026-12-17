@@ -1,0 +1,19 @@
+providers:
+  - id: oidc
+    provider: oidc
+    clientID: client-id
+    clientSecret: client-secret
+    oidcConfig:
+      issuerURL: https://issuer.example.com
+upstreamConfig:
+  upstreams:
+    - id: app
+      path: /
+      uri: http://127.0.0.1:8080
+injectRequestHeaders:
+  - name: X-Forwarded-User
+    values:
+      - claim: email
+server:
+  bindAddress: 0.0.0.0:4180
+  secureBindAddress: ""

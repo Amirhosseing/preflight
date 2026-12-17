@@ -1,0 +1,15 @@
+engine:
+  kind: invalid
+priority: verbose
+rules_files: [/etc/falco/a.yaml]
+rules_file: [/etc/falco/b.yaml]
+webserver:
+  enabled: true
+  listen_address: not-an-ip
+  listen_port: 70000
+reload_control:
+  enabled: true
+  socket: relative.sock
+syscall_event_drops:
+  threshold: 1.5
+  actions: [ignore, log]

@@ -1,0 +1,40 @@
+issuer: ftp://dex.example.com/path?x=1
+storage:
+  type: oracle
+  config: {}
+web:
+  http: 0.0.0.0:5556
+  https: 0.0.0.0:5554
+  tlsCert: /nope/tls.crt
+  tlsMinVersion: "1.1"
+  tlsMaxVersion: "1.0"
+  tlsCiphers:
+    - NOT-A-CIPHER
+  tlsCurvePreferences:
+    - NOT-A-CURVE
+grpc:
+  addr: 0.0.0.0:5556
+  tlsCert: /nope/grpc.crt
+oauth2:
+  grantTypes:
+    - password
+    - magic
+  responseTypes:
+    - bogus
+  pkce:
+    codeChallengeMethodsSupported:
+      - plain
+      - bogus
+staticClients:
+  - id: dup
+    secret: secret
+    redirectURIs:
+      - ftp://bad/callback
+  - id: dup
+    redirectURIs:
+      - ""
+connectors:
+  - id: dup
+    type: oidc
+  - id: dup
+    type: ""

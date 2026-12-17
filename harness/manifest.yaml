@@ -1,0 +1,169 @@
+﻿# Runtime compatibility harness manifest.
+#
+# Each entry pins an upstream container image, a configuration fixture and the
+# runtime behavior that fixture should produce. The harness starts the product
+# in Docker, records whether it started or exited, then runs Preflight against
+# the same fixture and checks that the static verdict agrees with the runtime:
+#
+#   expected: start -> Preflight must report no error-severity findings
+#   expected: fail  -> Preflight must report at least one error-severity finding
+#
+# Images are pinned by tag here; set `image` to a digest reference
+# (name@sha256:...) to pin immutably. The harness never contacts the products
+# beyond `docker pull` and starting them locally.
+
+version: 1
+
+defaults:
+  startup_seconds: 25
+  pull_timeout_seconds: 180
+
+entries:
+  - adapter: dex
+    image: ghcr.io/dexidp/dex:v2.41.1@sha256:bc7cfce7c17f52864e2bb2a4dc1d2f86a41e3019f6d42e81d92a301fad0c8a1d
+    fixture: fixtures/dex/valid.yaml
+    mount: /etc/dex/config.yaml
+    args: ["dex", "serve", "/etc/dex/config.yaml"]
+    ready_log: "listening on"
+    expected: start
+    notes: "Static config; the server binds and blocks."
+
+  - adapter: dex
+    image: ghcr.io/dexidp/dex:v2.41.1@sha256:bc7cfce7c17f52864e2bb2a4dc1d2f86a41e3019f6d42e81d92a301fad0c8a1d
+    fixture: fixtures/dex/invalid.yaml
+    mount: /etc/dex/config.yaml
+    args: ["dex", "serve", "/etc/dex/config.yaml"]
+    ready_log: "listening on"
+    expected: fail
+    notes: "Invalid storage/issuer combination is rejected at startup."
+
+  - adapter: falco
+    image: falcosecurity/falco-no-driver:0.38.2@sha256:5dc6298495e656ac032f5a1f864cab9c7408acca4246410ab54df8848b95f9aa
+    fixture: fixtures/falco/valid.yaml
+    mount: /etc/falco/falco.yaml
+    args: ["falco", "-c", "/etc/falco/falco.yaml", "--dry-run"]
+    ready_log: ""
+    expected: start
+    notes: "--dry-run exits 0 after validating the configuration."
+
+  - adapter: falco
+    image: falcosecurity/falco-no-driver:0.38.2@sha256:5dc6298495e656ac032f5a1f864cab9c7408acca4246410ab54df8848b95f9aa
+    fixture: fixtures/falco/invalid.yaml
+    mount: /etc/falco/falco.yaml
+    args: ["falco", "-c", "/etc/falco/falco.yaml", "--dry-run"]
+    ready_log: ""
+    expected: fail
+    notes: "Invalid priority or engine settings fail validation."
+
+  - adapter: trivy
+    image: aquasec/trivy:0.55.2@sha256:addfb8fd6b9e520c25b22c61d8aa5d58ecd7879177aa959f952bf4734f4e3f60
+    fixture: fixtures/trivy/valid.yaml
+    mount: /root/.trivy/trivy.yaml
+    args: ["trivy", "config", "--config", "/root/.trivy/trivy.yaml", "/"]
+    ready_log: ""
+    expected: start
+    notes: "Config loads and the scan runs to completion."
+
+  - adapter: trivy
+    image: aquasec/trivy:0.55.2@sha256:addfb8fd6b9e520c25b22c61d8aa5d58ecd7879177aa959f952bf4734f4e3f60
+    fixture: fixtures/trivy/invalid.yaml
+    mount: /root/.trivy/trivy.yaml
+    args: ["trivy", "config", "--config", "/root/.trivy/trivy.yaml", "/"]
+    ready_log: ""
+    expected: fail
+    notes: "An unsupported format/severity is rejected while loading config."
+
+  - adapter: vault
+    image: hashicorp/vault:1.18.3@sha256:8f1ba670da547c6af67be55609bd285c3ee3d8b73f88021adbfc43c82ca409e8
+    fixture: fixtures/vault/valid.hcl
+    mount: /vault/config/vault.hcl
+    args: ["vault", "server", "-config=/vault/config/vault.hcl"]
+    ready_log: "Vault server started"
+    read_only_root: true
+    expected: start
+    notes: "In-memory dev storage keeps the container self-contained."
+
+  - adapter: vault
+    image: hashicorp/vault:1.18.3@sha256:8f1ba670da547c6af67be55609bd285c3ee3d8b73f88021adbfc43c82ca409e8
+    fixture: fixtures/vault/invalid.hcl
+    mount: /vault/config/vault.hcl
+    args: ["vault", "server", "-config=/vault/config/vault.hcl"]
+    ready_log: "Vault server started"
+    read_only_root: true
+    expected: fail
+    notes: "An unsupported listener/storage type is rejected at startup."
+
+  - adapter: openbao
+    image: quay.io/openbao/openbao:2.1.0@sha256:7de07aa6df3937d44c96c2d65c188b2d4a70546f2a764ad4510301305af6a223
+    fixture: fixtures/openbao/valid.hcl
+    mount: /openbao/config/openbao.hcl
+    args: ["bao", "server", "-config=/openbao/config/openbao.hcl"]
+    ready_log: "Vault server started"
+    read_only_root: true
+    expected: start
+    notes: "OpenBao speaks the Vault startup contract."
+
+  - adapter: openbao
+    image: quay.io/openbao/openbao:2.1.0@sha256:7de07aa6df3937d44c96c2d65c188b2d4a70546f2a764ad4510301305af6a223
+    fixture: fixtures/openbao/invalid.hcl
+    mount: /openbao/config/openbao.hcl
+    args: ["bao", "server", "-config=/openbao/config/openbao.hcl"]
+    ready_log: "Vault server started"
+    read_only_root: true
+    expected: fail
+    notes: "Invalid listener configuration fails startup."
+
+  - adapter: keycloak
+    image: quay.io/keycloak/keycloak:26.0.7@sha256:4388e2379b7e870a447adbe7b80bd61f5fbf04e925832b19669fda4957f05a81
+    fixture: fixtures/keycloak/valid.env
+    env_file: fixtures/keycloak/valid.env
+    args: ["start-dev"]
+    ready_log: "Listening on:"
+    expected: start
+    notes: "start-dev with H2 keeps the database local to the container."
+    extra_args: ["--http-port=8080"]
+
+  - adapter: keycloak
+    image: quay.io/keycloak/keycloak:26.0.7@sha256:4388e2379b7e870a447adbe7b80bd61f5fbf04e925832b19669fda4957f05a81
+    fixture: fixtures/keycloak/invalid.env
+    env_file: fixtures/keycloak/invalid.env
+    args: ["start-dev"]
+    ready_log: "Listening on:"
+    expected: fail
+    notes: "Invalid hostname/log level values are rejected while booting."
+
+  - adapter: vaultwarden
+    image: vaultwarden/server:1.32.7@sha256:7a0aa23c0947be3582898deb5170ea4359493ed9a76af2badf60a7eb45ac36af
+    fixture: fixtures/vaultwarden/valid.env
+    env_file: fixtures/vaultwarden/valid.env
+    args: []
+    ready_log: "Rocket has launched"
+    expected: start
+    notes: "SQLite data dir inside the container; no external database."
+
+  - adapter: vaultwarden
+    image: vaultwarden/server:1.32.7@sha256:7a0aa23c0947be3582898deb5170ea4359493ed9a76af2badf60a7eb45ac36af
+    fixture: fixtures/vaultwarden/invalid.env
+    env_file: fixtures/vaultwarden/invalid.env
+    args: []
+    ready_log: "Rocket has launched"
+    expected: fail
+    notes: "DOMAIN without a scheme is rejected at startup."
+
+  - adapter: oauth2-proxy
+    image: quay.io/oauth2-proxy/oauth2-proxy:v7.7.1@sha256:f6a4aa83a27e316114bf79664302b1ffb2cc8ce697fb479273af4feb3fb16fe3
+    fixture: fixtures/oauth2-proxy/valid.alpha.yaml
+    mount: /etc/oauth2-proxy/alpha.yaml
+    args: ["--config=/etc/oauth2-proxy/alpha.yaml"]
+    ready_log: "HTTP: listening on"
+    expected: start
+    notes: "Alpha config with a static upstream; binds and blocks."
+
+  - adapter: oauth2-proxy
+    image: quay.io/oauth2-proxy/oauth2-proxy:v7.7.1@sha256:f6a4aa83a27e316114bf79664302b1ffb2cc8ce697fb479273af4feb3fb16fe3
+    fixture: fixtures/oauth2-proxy/invalid.alpha.yaml
+    mount: /etc/oauth2-proxy/alpha.yaml
+    args: ["--config=/etc/oauth2-proxy/alpha.yaml"]
+    ready_log: "HTTP: listening on"
+    expected: fail
+    notes: "Missing cookie secret or an invalid provider is rejected at startup."

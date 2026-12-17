@@ -1,0 +1,6 @@
+# Production overlay: still safe, different issuer and namespace.
+issuer: https://sso.example.com
+storage: kubernetes
+tlsMinVersion: "1.2"
+tlsMaxVersion: "1.3"
+pkce: S256

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Preflight Security Config — runtime-aware config preflight</title>
-  <meta name="description" content="Offline configuration preflight for self-hosted security stacks. 14 adapters, 121 checks, SARIF, GitHub annotations and expiring baselines.">
+  <meta name="description" content="Offline configuration preflight for self-hosted security stacks. 14 adapters, 121 checks, Helm/Kustomize rendering, SARIF, GitHub annotations and expiring baselines.">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -13,6 +13,7 @@
     <a class="brand" href="#top">Preflight Security Config</a>
     <nav>
       <a href="#catalog">Rule catalog</a>
+      <a href="#render">Helm/Kustomize</a>
       <a href="https://github.com/marketplace/actions/preflight-security-config">Marketplace</a>
       <a href="https://github.com/Amirhosseing/agent-preflight">Agent Preflight</a>
       <a href="https://github.com/Amirhosseing/preflight">GitHub</a>
@@ -26,12 +27,12 @@
     <div class="hero-copy">
       <p class="eyebrow">Offline · read-only · runtime-aware</p>
       <h1>Catch self-hosted security config failures before deployment.</h1>
-      <p class="lede">Validate configuration against the rules each product enforces at startup and on write — not just a schema. 14 adapters, <span id="rule-count">121</span> checks, SARIF/JUnit/Markdown/Code Climate output, inline GitHub annotations, and expiring baselines.</p>
+      <p class="lede">Validate configuration against the rules each product enforces at startup and on write — not just a schema. 14 adapters, <span id="rule-count">121</span> checks, local Helm/Kustomize rendering, SARIF/JUnit/Markdown/Code Climate output, inline GitHub annotations, and expiring baselines.</p>
       <div class="actions">
         <a class="btn primary" href="https://github.com/marketplace/actions/preflight-security-config">Use the GitHub Action</a>
         <a class="btn" href="https://github.com/Amirhosseing/preflight">View source</a>
       </div>
-      <pre class="install"><code>go install github.com/Amirhosseing/preflight/cmd/preflight@v0.4.1
+      <pre class="install"><code>go install github.com/Amirhosseing/preflight/cmd/preflight@v0.5.0
 preflight check -adapter auto -path deploy/</code></pre>
     </div>
     <img class="hero-img" src="assets/social-preview.png" alt="Preflight terminal demo">
@@ -41,7 +42,18 @@ preflight check -adapter auto -path deploy/</code></pre>
     <div><strong id="stat-adapters">14</strong><span>adapters</span></div>
     <div><strong id="stat-rules">121</strong><span>runtime checks</span></div>
     <div><strong>0</strong><span>network requests</span></div>
-    <div><strong>v0.4.1</strong><span>latest release</span></div>
+    <div><strong>v0.5.0</strong><span>latest release</span></div>
+  </section>
+
+  <section class="wrap" id="render">
+    <div class="section-head">
+      <h2>Render values, then check them</h2>
+      <p>Helm and Kustomize inputs are resolved locally — no helm, kustomize, kubectl, cluster credentials or network access — and the rendered configuration is checked with the same adapters.</p>
+    </div>
+    <pre class="install"><code>preflight render -path deploy/falco -values values-prod.yaml -check
+preflight render -path deploy/dex -namespace identity -check -format json
+preflight render -path deploy/keycloak -output-dir rendered/</code></pre>
+    <p class="hero-note">Weekly runtime harness: pinned product images are started against fixtures and compared with the static verdict, so rules stay honest as upstream changes. See <a href="https://github.com/Amirhosseing/preflight/blob/main/docs/harness.md">docs/harness.md</a>.</p>
   </section>
 
   <section class="wrap" id="catalog">
@@ -58,7 +70,7 @@ preflight check -adapter auto -path deploy/</code></pre>
 </main>
 
 <footer class="wrap">
-  <p>Preflight Security Config is MIT-licensed. <a href="https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md">Full check catalog</a> · <a href="https://github.com/Amirhosseing/preflight/blob/main/docs/ci-templates.md">CI templates</a> · <a href="https://github.com/Amirhosseing/agent-preflight">Agent Preflight for AI agents &amp; MCP</a></p>
+  <p>Preflight Security Config is MIT-licensed. <a href="https://github.com/Amirhosseing/preflight/blob/main/docs/checks.md">Full check catalog</a> · <a href="https://github.com/Amirhosseing/preflight/blob/main/docs/render.md">Render guide</a> · <a href="https://github.com/Amirhosseing/preflight/blob/main/docs/harness.md">Harness</a> · <a href="https://github.com/Amirhosseing/preflight/blob/main/docs/ci-templates.md">CI templates</a> · <a href="https://github.com/Amirhosseing/agent-preflight">Agent Preflight for AI agents &amp; MCP</a></p>
 </footer>
 <script src="app.js"></script>
 </body>

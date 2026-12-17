@@ -13,12 +13,13 @@ import (
 	"github.com/Amirhosseing/preflight/internal/preflight"
 )
 
-var version = "0.4.1"
+var version = "0.5.0"
 
 const usage = `preflight - runtime-aware configuration preflight
 
 Usage:
   preflight check [flags]
+  preflight render [flags]        Helm/Kustomize value resolution (local)
   preflight baseline [flags]
   preflight doctor [-path DIR] [-format text|json]
   preflight rules [-adapter NAME] [-format text|json]
@@ -62,6 +63,17 @@ Flags for baseline:
   -output FILE          write the baseline JSON to FILE instead of stdout
   -prune FILE           remove expired entries from an existing baseline file
 
+Flags for render (Helm/Kustomize, resolved locally without helm or kustomize):
+  -path .               chart directory (Chart.yaml) or kustomize root
+  -values FILES         comma-separated Helm values overlays, applied in order
+  -set PAIRS            comma-separated Helm overrides, e.g. image.tag=26.0
+  -namespace NAME       namespace written into rendered objects
+  -check                run the detected adapters against rendered output
+  -fail-on error        exit 1 on rendered findings at or above this severity
+  -format yaml          yaml, json or markdown
+  -output FILE          write the rendered report to FILE
+  -output-dir DIR       write each rendered document to DIR for review
+
 Inline waivers:
   Add a comment near a finding to accept it without a baseline entry:
     # preflight:ignore RULE-ID owner=@team reason="why" expires=2027-01-01
@@ -103,6 +115,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return runDoctor(args[1:], stdout, stderr)
 	case "check":
 		return runCheck(args[1:], stdout, stderr)
+	case "render":
+		return runRender(args[1:], stdout, stderr)
+	case "action":
+		return runAction(args[1:], stdout, stderr)
 	default:
 		fmt.Fprintf(stderr, "unknown command %q\n\n%s", args[0], usage)
 		return 2

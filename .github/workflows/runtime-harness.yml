@@ -1,0 +1,97 @@
+name: Runtime compatibility harness
+
+on:
+  schedule:
+    - cron: "41 5 * * 2"
+  workflow_dispatch:
+    inputs:
+      adapters:
+        description: Comma-separated adapters to run (empty for all)
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  harness:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.27.5"
+          cache: false
+      - name: Build harness
+        run: go build -o "$RUNNER_TEMP/preflight-harness" ./cmd/preflight-harness
+      - name: Plan check (no containers)
+        run: |
+          "$RUNNER_TEMP/preflight-harness" \
+            -manifest harness/manifest.yaml \
+            -plan -format text
+      - name: Run runtime comparison
+        id: run
+        continue-on-error: true
+        env:
+          ADAPTERS: ${{ inputs.adapters }}
+        run: |
+          set -uo pipefail
+          args=(-manifest harness/manifest.yaml -format json -output harness-report.json)
+          if [ -n "${ADAPTERS:-}" ]; then args+=(-adapter "$ADAPTERS"); fi
+          "$RUNNER_TEMP/preflight-harness" "${args[@]}"
+          code=$?
+          echo "exit-code=$code" >> "$GITHUB_OUTPUT"
+          python3 - <<'PY'
+          import json
+          with open("harness-report.json", encoding="utf-8") as fh:
+              doc = json.load(fh)
+          lines = ["## Runtime compatibility harness", "",
+                   f"- version: `{doc['version']}`",
+                   f"- fixtures: {len(doc['outcomes'])}",
+                   f"- mismatches: {doc['mismatches']}",
+                   f"- agree: `{str(doc['agree']).lower()}`", "",
+                   "| Adapter | Fixture | Expected | Static | Runtime | Result |",
+                   "| --- | --- | --- | --- | --- | --- |"]
+          for row in doc["outcomes"]:
+              result = "agree" if row["agree"] else "**MISMATCH**"
+              lines.append(
+                  f"| {row['fixture']['adapter']} | {row['fixture']['fixture']} | "
+                  f"{row['fixture']['expected']} | {row['static']} | {row['runtime']} | {result} |"
+              )
+          with open("harness-comment.md", "w", encoding="utf-8") as fh:
+              fh.write("\n".join(lines) + "\n")
+          PY
+          exit $code
+      - name: Upload harness report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e767118a1a11b6a3fa # v4.6.0
+        with:
+          name: runtime-harness
+          path: |
+            harness-report.json
+            harness-comment.md
+          if-no-files-found: ignore
+      - name: Summarize
+        if: always()
+        shell: bash
+        run: |
+          if [ -s harness-comment.md ]; then cat harness-comment.md >> "$GITHUB_STEP_SUMMARY"; fi
+      - name: Open or update a tracking issue on mismatch
+        if: steps.run.outputs.exit-code == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          title="Runtime harness mismatch"
+          body="$(cat harness-comment.md)"
+          existing="$(gh issue list --state open --search "$title in:title" --json number --jq '.[0].number')"
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body "$body"
+          else
+            gh issue create --title "$title" --body "$body" --label bug
+          fi
+      - name: Propagate result
+        if: steps.run.outputs.exit-code != '0'
+        shell: bash
+        run: exit "${{ steps.run.outputs.exit-code }}"

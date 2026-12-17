@@ -6,6 +6,10 @@ branding:
   color: blue
 
 inputs:
+  command:
+    description: "Subcommand to run: check or render"
+    required: false
+    default: "check"
   adapter:
     description: Adapter, comma-separated adapters, or auto
     required: false
@@ -60,6 +64,30 @@ inputs:
     default: "false"
   since:
     description: "Git ref for changed-only (default: working tree)"
+    required: false
+    default: ""
+  values:
+    description: "Comma-separated Helm values overlays (render command)"
+    required: false
+    default: ""
+  set:
+    description: "Comma-separated Helm overrides, e.g. image.tag=26.0 (render command)"
+    required: false
+    default: ""
+  namespace:
+    description: "Namespace for rendered objects (render command)"
+    required: false
+    default: ""
+  format:
+    description: "Report format for render: yaml, json or markdown"
+    required: false
+    default: "markdown"
+  check:
+    description: "Run the detected adapters against rendered output (render command)"
+    required: false
+    default: "true"
+  output:
+    description: "Write the rendered report to this file (render command)"
     required: false
     default: ""
   comment:
@@ -125,6 +153,7 @@ runs:
       shell: bash
       continue-on-error: true
       env:
+        INPUT_COMMAND: ${{ inputs.command }}
         INPUT_ADAPTER: ${{ inputs.adapter }}
         INPUT_PATH: ${{ inputs.path }}
         INPUT_ENV_FILE: ${{ inputs.env-file }}
@@ -139,21 +168,36 @@ runs:
         INPUT_EXCLUDE: ${{ inputs.exclude }}
         INPUT_CHANGED_ONLY: ${{ inputs.changed-only }}
         INPUT_SINCE: ${{ inputs.since }}
+        INPUT_VALUES: ${{ inputs.values }}
+        INPUT_SET: ${{ inputs.set }}
+        INPUT_NAMESPACE: ${{ inputs.namespace }}
+        INPUT_FORMAT: ${{ inputs.format }}
+        INPUT_CHECK: ${{ inputs.check }}
+        INPUT_OUTPUT: ${{ inputs.output }}
       run: |
         set -uo pipefail
         report="$RUNNER_TEMP/preflight-report.md"
-        args=(check -adapter "$INPUT_ADAPTER" -path "$INPUT_PATH" -format markdown -fail-on "$INPUT_FAIL_ON")
-        if [ -n "${INPUT_ENV_FILE:-}" ]; then args+=(-env-file "${INPUT_ENV_FILE:-}"); fi
-        if [ "$INPUT_FROM_ENV" = "true" ]; then args+=(-from-env); fi
-        if [ -n "${INPUT_BASELINE:-}" ]; then args+=(-baseline "${INPUT_BASELINE:-}"); fi
-        if [ -n "${INPUT_SARIF_OUTPUT:-}" ]; then args+=(-sarif-output "${INPUT_SARIF_OUTPUT:-}"); fi
-        if [ "$INPUT_ANNOTATIONS" = "true" ]; then args+=(-annotations); fi
-        if [ "$INPUT_ALLOW_EMPTY" = "true" ]; then args+=(-allow-empty); fi
-        if [ -n "${INPUT_EXCLUDE:-}" ]; then args+=(-exclude "$INPUT_EXCLUDE"); fi
-        if [ "$INPUT_CHANGED_ONLY" = "true" ]; then args+=(-changed-only); fi
-        if [ -n "${INPUT_SINCE:-}" ]; then args+=(-since "$INPUT_SINCE"); fi
-        if [ "$INPUT_GITHUB_SUMMARY" = "true" ]; then args+=(-github-summary); fi
-        if [ "$INPUT_GITHUB_OUTPUT" = "true" ]; then args+=(-github-output); fi
+        if [ "${INPUT_COMMAND:-check}" = "render" ]; then
+          args=(render -path "$INPUT_PATH" -format "${INPUT_FORMAT:-markdown}" -fail-on "$INPUT_FAIL_ON")
+          if [ -n "${INPUT_VALUES:-}" ]; then args+=(-values "$INPUT_VALUES"); fi
+          if [ -n "${INPUT_SET:-}" ]; then args+=(-set "$INPUT_SET"); fi
+          if [ -n "${INPUT_NAMESPACE:-}" ]; then args+=(-namespace "$INPUT_NAMESPACE"); fi
+          if [ "${INPUT_CHECK:-true}" = "true" ]; then args+=(-check); fi
+          if [ -n "${INPUT_OUTPUT:-}" ]; then args+=(-output "$INPUT_OUTPUT"); fi
+        else
+          args=(check -adapter "$INPUT_ADAPTER" -path "$INPUT_PATH" -format markdown -fail-on "$INPUT_FAIL_ON")
+          if [ -n "${INPUT_ENV_FILE:-}" ]; then args+=(-env-file "${INPUT_ENV_FILE:-}"); fi
+          if [ "$INPUT_FROM_ENV" = "true" ]; then args+=(-from-env); fi
+          if [ -n "${INPUT_BASELINE:-}" ]; then args+=(-baseline "${INPUT_BASELINE:-}"); fi
+          if [ -n "${INPUT_SARIF_OUTPUT:-}" ]; then args+=(-sarif-output "${INPUT_SARIF_OUTPUT:-}"); fi
+          if [ "$INPUT_ANNOTATIONS" = "true" ]; then args+=(-annotations); fi
+          if [ "$INPUT_ALLOW_EMPTY" = "true" ]; then args+=(-allow-empty); fi
+          if [ -n "${INPUT_EXCLUDE:-}" ]; then args+=(-exclude "$INPUT_EXCLUDE"); fi
+          if [ "$INPUT_CHANGED_ONLY" = "true" ]; then args+=(-changed-only); fi
+          if [ -n "${INPUT_SINCE:-}" ]; then args+=(-since "$INPUT_SINCE"); fi
+          if [ "$INPUT_GITHUB_SUMMARY" = "true" ]; then args+=(-github-summary); fi
+          if [ "$INPUT_GITHUB_OUTPUT" = "true" ]; then args+=(-github-output); fi
+        fi
         preflight "${args[@]}" > "$report"
         code=$?
         cat "$report"
