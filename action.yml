@@ -116,3 +116,25 @@ runs:
   image: Dockerfile
   args:
     - action
+    - -command=${{ inputs.command }}
+    - -adapter=${{ inputs.adapter }}
+    - -path=${{ inputs.path }}
+    - -env-file=${{ inputs.env-file }}
+    - -from-env=${{ inputs.from-env }}
+    - -baseline=${{ inputs.baseline }}
+    - -fail-on=${{ inputs.fail-on }}
+    - -sarif-output=${{ inputs.sarif-output }}
+    - -github-summary=${{ inputs.github-summary }}
+    - -github-output=${{ inputs.github-output }}
+    - -annotations=${{ inputs.annotations }}
+    - -allow-empty=${{ inputs.allow-empty }}
+    - -exclude=${{ inputs.exclude }}
+    - -changed-only=${{ inputs.changed-only }}
+    - -since=${{ inputs.since }}
+    - -values=${{ inputs.values }}
+    - -set=${{ inputs.set }}
+    - -namespace=${{ inputs.namespace }}
+    - -format=${{ inputs.format }}
+    - -check=${{ inputs.check }}
+    - -output=${{ inputs.output }}
+    - -output-dir=${{ inputs.output-dir }}

@@ -7,78 +7,117 @@ import (
 	"strings"
 )
 
-// actionInput reads a GitHub Action input from the INPUT_* environment.
+// actionInput reads a GitHub Action input from the INPUT_* environment. Docker
+// actions receive names verbatim, so both INPUT_FOO_BAR and INPUT_FOO-BAR are
+// accepted.
 func actionInput(name string) string {
-	return strings.TrimSpace(os.Getenv("INPUT_" + strings.ToUpper(strings.ReplaceAll(name, "-", "_"))))
+	upper := strings.ToUpper(name)
+	for _, key := range []string{
+		"INPUT_" + strings.ReplaceAll(upper, "-", "_"),
+		"INPUT_" + upper,
+	} {
+		if value := strings.TrimSpace(os.Getenv(key)); value != "" {
+			return value
+		}
+	}
+	return ""
 }
 
-func actionEnabled(name string, fallback bool) bool {
-	raw := strings.ToLower(actionInput(name))
+// actionOverrides parses -key=value pairs supplied by action.yml. GitHub only
+// rewrites spaces in input names, so dashes are preserved in INPUT_* variables;
+// passing the values as explicit arguments keeps every input reliable.
+func actionOverrides(args []string, stderr io.Writer) (map[string]string, bool) {
+	values := map[string]string{}
+	for _, arg := range args {
+		if !strings.HasPrefix(arg, "-") {
+			fmt.Fprintf(stderr, "unexpected action argument %q\n", arg)
+			return nil, false
+		}
+		name := strings.TrimLeft(arg, "-")
+		if key, value, ok := strings.Cut(name, "="); ok {
+			values[key] = value
+		} else {
+			values[name] = "true"
+		}
+	}
+	return values, true
+}
+
+// resolveActionInput prefers an explicit action.yml argument over the
+// environment, then falls back to the given default.
+func resolveActionInput(values map[string]string, name, fallback string) string {
+	if value, ok := values[name]; ok {
+		return strings.TrimSpace(value)
+	}
+	if value := actionInput(name); value != "" {
+		return value
+	}
+	return fallback
+}
+
+func resolveActionFlag(values map[string]string, name string, fallback bool) bool {
+	raw := strings.ToLower(resolveActionInput(values, name, ""))
 	if raw == "" {
 		return fallback
 	}
 	return raw == "true"
 }
 
-// runAction turns GitHub Action inputs into one preflight invocation. Docker
-// container actions receive inputs as INPUT_* variables, so the image can serve
-// both the default check and the render command without a shell.
+// runAction turns Action inputs into one preflight invocation. Docker container
+// actions receive inputs as INPUT_* variables, so the image can serve both the
+// default check and the render command without a shell.
 func runAction(args []string, stdout, stderr io.Writer) int {
-	command := strings.ToLower(actionInput("command"))
-	if command == "" {
-		command = "check"
+	values, ok := actionOverrides(args, stderr)
+	if !ok {
+		return 2
 	}
+	command := strings.ToLower(resolveActionInput(values, "command", "check"))
 	var cliArgs []string
+	add := func(flag, value string) {
+		if value != "" {
+			cliArgs = append(cliArgs, "-"+flag+"="+value)
+		}
+	}
 	switch command {
 	case "check":
 		cliArgs = append(cliArgs, "check")
-		add := func(flag, value string) {
-			if value != "" {
-				cliArgs = append(cliArgs, "-"+flag+"="+value)
-			}
-		}
-		add("adapter", orDefault(actionInput("adapter"), "auto"))
-		add("path", orDefault(actionInput("path"), "."))
-		add("env-file", actionInput("env-file"))
-		add("baseline", actionInput("baseline"))
-		add("fail-on", orDefault(actionInput("fail-on"), "error"))
-		add("sarif-output", actionInput("sarif-output"))
-		add("exclude", actionInput("exclude"))
-		add("since", actionInput("since"))
-		if actionEnabled("from-env", false) {
+		add("adapter", resolveActionInput(values, "adapter", "auto"))
+		add("path", resolveActionInput(values, "path", "."))
+		add("env-file", resolveActionInput(values, "env-file", ""))
+		add("baseline", resolveActionInput(values, "baseline", ""))
+		add("fail-on", resolveActionInput(values, "fail-on", "error"))
+		add("sarif-output", resolveActionInput(values, "sarif-output", ""))
+		add("exclude", resolveActionInput(values, "exclude", ""))
+		add("since", resolveActionInput(values, "since", ""))
+		if resolveActionFlag(values, "from-env", false) {
 			cliArgs = append(cliArgs, "-from-env")
 		}
-		if actionEnabled("github-summary", true) {
+		if resolveActionFlag(values, "github-summary", true) {
 			cliArgs = append(cliArgs, "-github-summary")
 		}
-		if actionEnabled("github-output", true) {
+		if resolveActionFlag(values, "github-output", true) {
 			cliArgs = append(cliArgs, "-github-output")
 		}
-		if actionEnabled("annotations", true) {
+		if resolveActionFlag(values, "annotations", true) {
 			cliArgs = append(cliArgs, "-annotations")
 		}
-		if actionEnabled("allow-empty", false) {
+		if resolveActionFlag(values, "allow-empty", false) {
 			cliArgs = append(cliArgs, "-allow-empty")
 		}
-		if actionEnabled("changed-only", false) {
+		if resolveActionFlag(values, "changed-only", false) {
 			cliArgs = append(cliArgs, "-changed-only")
 		}
 	case "render":
 		cliArgs = append(cliArgs, "render")
-		add := func(flag, value string) {
-			if value != "" {
-				cliArgs = append(cliArgs, "-"+flag+"="+value)
-			}
-		}
-		add("path", orDefault(actionInput("path"), "."))
-		add("values", actionInput("values"))
-		add("set", actionInput("set"))
-		add("namespace", actionInput("namespace"))
-		add("fail-on", orDefault(actionInput("fail-on"), "error"))
-		add("format", orDefault(actionInput("format"), "yaml"))
-		add("output", actionInput("output"))
-		add("output-dir", actionInput("output-dir"))
-		if actionEnabled("check", true) {
+		add("path", resolveActionInput(values, "path", "."))
+		add("values", resolveActionInput(values, "values", ""))
+		add("set", resolveActionInput(values, "set", ""))
+		add("namespace", resolveActionInput(values, "namespace", ""))
+		add("fail-on", resolveActionInput(values, "fail-on", "error"))
+		add("format", resolveActionInput(values, "format", "yaml"))
+		add("output", resolveActionInput(values, "output", ""))
+		add("output-dir", resolveActionInput(values, "output-dir", ""))
+		if resolveActionFlag(values, "check", true) {
 			cliArgs = append(cliArgs, "-check")
 		}
 	default:
@@ -86,11 +125,4 @@ func runAction(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	return run(cliArgs, stdout, stderr)
-}
-
-func orDefault(value, fallback string) string {
-	if value == "" {
-		return fallback
-	}
-	return value
 }
