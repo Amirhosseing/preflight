@@ -1,16 +1,16 @@
 {
-  "version": "0.5.1",
+  "version": "0.5.2",
   "description": "Runtime-aware configuration preflight for self-hosted security stacks",
   "homepage": "https://github.com/Amirhosseing/preflight",
   "license": "MIT",
   "architecture": {
     "64bit": {
-      "url": "https://github.com/Amirhosseing/preflight/releases/download/v0.5.1/preflight_0.5.1_windows_amd64.exe#/preflight.exe",
-      "hash": "8d77a261b05834a9208c34d1d7bef447961ab6e26ce3bb564a1cc164e382a167"
+      "url": "https://github.com/Amirhosseing/preflight/releases/download/v0.5.2/preflight_0.5.2_windows_amd64.exe#/preflight.exe",
+      "hash": "e504568086557a68ed5361249723f97a3194e88301607586c08987dc729ace09"
     },
     "arm64": {
-      "url": "https://github.com/Amirhosseing/preflight/releases/download/v0.5.1/preflight_0.5.1_windows_arm64.exe#/preflight.exe",
-      "hash": "378bdb3640c88933fecf516ff14b613261942cf96ce408bc8fe16031e1b86c0e"
+      "url": "https://github.com/Amirhosseing/preflight/releases/download/v0.5.2/preflight_0.5.2_windows_arm64.exe#/preflight.exe",
+      "hash": "971d8ce544a1069a3c78fa67346a0b7bddcdf9d3654092382f7aac257569c447"
     }
   },
   "bin": "preflight.exe",

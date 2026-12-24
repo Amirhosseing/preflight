@@ -1,26 +1,26 @@
 class Preflight < Formula
   desc "Runtime-aware configuration preflight for self-hosted security stacks"
   homepage "https://github.com/Amirhosseing/preflight"
-  version "0.5.1"
+  version "0.5.2"
   license "MIT"
 
   on_macos do
     if Hardware::CPU.arm?
-      url "https://github.com/Amirhosseing/preflight/releases/download/v0.5.1/preflight_0.5.1_darwin_arm64"
-      sha256 "e6ebc29a3bf477cefdd7490fcb36c12dd4c088dd29ffa9626b2f5e21b7394c79"
+      url "https://github.com/Amirhosseing/preflight/releases/download/v0.5.2/preflight_0.5.2_darwin_arm64"
+      sha256 "228ede629331615e3d2a9fed3eeb39cca28cd7eb380d456a014f28c924ff051c"
     else
-      url "https://github.com/Amirhosseing/preflight/releases/download/v0.5.1/preflight_0.5.1_darwin_amd64"
-      sha256 "30381c5ddf93eb2fa92fd28f20ae5ae34ba9e3786ddebf9f6b563753305b5f93"
+      url "https://github.com/Amirhosseing/preflight/releases/download/v0.5.2/preflight_0.5.2_darwin_amd64"
+      sha256 "3451b50dc4fe282703b2a246324fcf399c5f348ccd1179eda34c638b0278e07e"
     end
   end
 
   on_linux do
     if Hardware::CPU.arm?
-      url "https://github.com/Amirhosseing/preflight/releases/download/v0.5.1/preflight_0.5.1_linux_arm64"
-      sha256 "2e785133d1a4b88264ea33921a4f2fb15808381a20ac7055fdaffdf8ebe729eb"
+      url "https://github.com/Amirhosseing/preflight/releases/download/v0.5.2/preflight_0.5.2_linux_arm64"
+      sha256 "bd02c1d329227e7f79c9c4199ebbb06a67bcf52ec8dbf7d6784e94e35afcd57d"
     else
-      url "https://github.com/Amirhosseing/preflight/releases/download/v0.5.1/preflight_0.5.1_linux_amd64"
-      sha256 "1f2be0cee45666365d2116b7a77fbc4412723d0605f1ac059dc2f94c0061f6c5"
+      url "https://github.com/Amirhosseing/preflight/releases/download/v0.5.2/preflight_0.5.2_linux_amd64"
+      sha256 "52ba1cf4ff5edfcd113a29eddba9e230a1bcd4b2844e2155d5a3004b7c7e86f2"
     end
   end
 
@@ -29,6 +29,6 @@ class Preflight < Formula
   end
 
   test do
-    assert_match "preflight 0.5.1", shell_output("#{bin}/preflight version")
+    assert_match "preflight 0.5.2", shell_output("#{bin}/preflight version")
   end
 end
